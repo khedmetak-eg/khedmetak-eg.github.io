@@ -376,6 +376,7 @@ $("mineGoLogin").onclick=()=>{showTab("order");};
 
 /* ---------- role routing ---------- */
 let applying=false;
+function adminHash(){return (location.hash||"").toLowerCase().indexOf("admin")>-1;}
 function roleKey(){return PROFILE?[PROFILE.role,PROFILE.active,PROFILE.banned_until||""].join("|"):"none";}
 async function recheckRole(){
   if(applying)return;
@@ -404,12 +405,12 @@ function applyRoleNow(){
     $("mineGuest").style.display="block";
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
-    $("tabStaff").style.display="";
+    $("tabStaff").style.display=adminHash()?"":"none";
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
     $("banBanner").style.display="none";
     setAuthMode("login");
-    showTab("order");
+    showTab(adminHash()?"staff":"order");
     return;
   }
   const u=sessUser();
@@ -438,14 +439,14 @@ function applyRoleNow(){
   }else{
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
-    $("tabStaff").style.display="";
+    $("tabStaff").style.display=adminHash()?"":"none";
     $("authCard").style.display="none";
     $("orderCard").style.display="block";
     if(u.name&&!$("name").value)$("name").value=u.name;
     if(u.phone&&!$("phone").value)$("phone").value=u.phone;
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
-    showTab("order");
+    showTab(adminHash()?"staff":"order");
   }
 }
 function showTab(which){
@@ -926,6 +927,7 @@ $("subSetBtn").onclick=()=>showSub("settings");
   applyRole();
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")recheckRole();});
   window.addEventListener("focus",()=>{recheckRole();});
+  window.addEventListener("hashchange",()=>{applyRole();});
   setInterval(()=>{if(document.visibilityState==="visible")recheckRole();},60000);
 })();
 </script>
