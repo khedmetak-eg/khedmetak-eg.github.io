@@ -261,6 +261,13 @@ function saveSess(s){SESS=s;try{if(s)localStorage.setItem(SKEY,JSON.stringify(s)
 function digitsOnly(v){return (v||"").replace(/[^\d]/g,"");}
 function normPhone(v){let d=digitsOnly(v);if(d.length===12&&d.indexOf("20")===0)d="0"+d.slice(2);return d;}
 function phoneEmail(p){return normPhone(p)+"@khedmetak.app";}
+function custNum(p){
+  let d=digitsOnly(p);
+  if(d.indexOf("00")===0)d=d.slice(2);
+  if(d.charAt(0)==="0")d="20"+d.slice(1);
+  else if(d.length===10&&d.charAt(0)==="1")d="20"+d;
+  return d;
+}
 function waNum(p){let d=digitsOnly(p);if(d.indexOf("20")===0)return d;if(d.charAt(0)==="0")return "20"+d.slice(1);return d;}
 function sessUser(){return (SESS&&SESS.user)||{};}
 async function ensureToken(){
@@ -652,6 +659,15 @@ function empCard(o){
     <p>${o.shop_type==="specific"?"محل: "+esc(o.shop_name||""):"أي محل"} — توصيل ${esc(o.delivery_fee)} ج.م</p>
     <p>${esc(o.details||"")}</p>
     ${o.notes?`<p class="hint">${esc(o.notes)}</p>`:""}
+    ${(function(){
+      const ph=custNum(o.phone||"");
+      if(!ph)return "";
+      const txt=encodeURIComponent("السلام عليكم، أنا مندوب خدمتك بخصوص طلبك "+(o.code||""));
+      return `<div class="row">
+        <a href="https://wa.me/${ph}?text=${txt}" target="_blank" rel="noopener" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">واتساب العميل</a>
+        <a href="tel:${ph}" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">اتصال على العميل</a>
+      </div>`;
+    })()}
     ${o.staff_note?`<div class="adminnote">رسالة من الإدارة: ${esc(o.staff_note)}</div>`:""}
     ${(o.status==="delivered"||o.status==="rejected")?"":`<div class="row">
       <button onclick="empSet(${o.id},'accepted')">قبول</button>
