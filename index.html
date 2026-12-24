@@ -628,7 +628,29 @@ function staffCard(o){
       <input id="cash-${o.id}" inputmode="decimal" placeholder="الكاش اللي اتحصّل">
       <button class="primary" onclick="staffSet(${o.id},'delivered')">تم التسليم</button>
     </div>
+    ${(PROFILE&&PROFILE.role==="owner")?`<div class="row"><button id="del-${o.id}" onclick="askDelete(${o.id})">حذف الطلب</button></div>`:""}
   </div>`;
+}
+let confirmDel=null;
+function askDelete(id){
+  const btn=$("del-"+id);
+  if(!btn)return;
+  if(confirmDel===id){confirmDel=null;doDelete(id);return;}
+  confirmDel=id;
+  btn.textContent="متأكد؟ احذف";
+  btn.style.borderColor="#a12020";
+  btn.style.color="#a12020";
+  setTimeout(function(){
+    if(confirmDel===id){
+      confirmDel=null;
+      const b=$("del-"+id);
+      if(b){b.textContent="حذف الطلب";b.style.borderColor="";b.style.color="";}
+    }
+  },4000);
+}
+async function doDelete(id){
+  try{await srpc("owner_delete_order",{p_id:id});toast("اتحذف الطلب.");renderStaffOrders();}
+  catch(e){toast("مش قادر أحذف الطلب.");}
 }
 async function sendNote(id){
   const el=$("note-"+id);
