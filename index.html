@@ -69,6 +69,7 @@ button.primary:disabled{opacity:.5}
 <nav>
   <button id="tabOrder" class="on">اطلب أوردر</button>
   <button id="tabMine">أوردراتي</button>
+  <button id="tabDriver">الطلبات</button>
   <button id="tabStaff">لوحة المتابعة</button>
 </nav>
 <main>
@@ -114,6 +115,10 @@ button.primary:disabled{opacity:.5}
     <button class="primary" id="mineGoLogin">دخول</button>
   </div>
   <div id="mineList"></div>
+</section>
+
+<section id="viewDriver" style="display:none">
+  <div id="driverList"></div>
 </section>
 
 <section id="viewStaff" style="display:none">
@@ -511,6 +516,7 @@ function applyRoleNow(){
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
     $("tabStaff").style.display=adminHash()?"":"none";
+    $("tabDriver").style.display="none";
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
     $("banBanner").style.display="none";
@@ -536,6 +542,7 @@ function applyRoleNow(){
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
     $("tabStaff").style.display="";
+    $("tabDriver").style.display="none";
     $("authCard").style.display="none";
     $("orderCard").style.display="block";
     if(u.name&&!$("name").value)$("name").value=u.name;
@@ -546,16 +553,23 @@ function applyRoleNow(){
     showTab("staff");
     showSub("orders");
   }else if(isEmployee()){
-    $("tabOrder").style.display="none";
+    $("tabOrder").style.display="";
     $("tabMine").style.display="";
+    $("tabDriver").style.display="";
     $("tabStaff").style.display="none";
+    $("authCard").style.display="none";
+    $("orderCard").style.display="block";
+    if(u.name&&!$("name").value)$("name").value=u.name;
+    if(u.phone&&!$("phone").value)$("phone").value=u.phone;
     $("claimCard").style.display="none";
     $("staffPanel").style.display="none";
-    showTab("mine");
+    applyOrderBan();
+    showTab("driver");
   }else{
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
     $("tabStaff").style.display=adminHash()?"":"none";
+    $("tabDriver").style.display="none";
     $("authCard").style.display="none";
     $("orderCard").style.display="block";
     if(u.name&&!$("name").value)$("name").value=u.name;
@@ -569,14 +583,18 @@ function applyRoleNow(){
 function showTab(which){
   $("tabOrder").classList.toggle("on",which==="order");
   $("tabMine").classList.toggle("on",which==="mine");
+  $("tabDriver").classList.toggle("on",which==="driver");
   $("tabStaff").classList.toggle("on",which==="staff");
   $("viewOrder").style.display=which==="order"?"block":"none";
   $("viewMine").style.display=which==="mine"?"block":"none";
+  $("viewDriver").style.display=which==="driver"?"block":"none";
   $("viewStaff").style.display=which==="staff"?"block":"none";
   if(which==="mine")renderMine();
+  if(which==="driver")renderDriverOrders();
 }
 $("tabOrder").onclick=()=>{showTab("order");recheckRole();};
 $("tabMine").onclick=()=>{showTab("mine");recheckRole();};
+$("tabDriver").onclick=()=>{showTab("driver");recheckRole();};
 $("tabStaff").onclick=()=>{showTab("staff");if(isStaff())renderStaffOrders();recheckRole();};
 
 /* ---------- owner claim ---------- */
@@ -631,13 +649,6 @@ async function renderMine(){
   if(!(SESS&&SESS.access_token)){$("mineGuest").style.display="block";list.innerHTML="";return;}
   $("mineGuest").style.display="none";
   list.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
-  if(isEmployee()){
-    try{
-      const rows=await srpc("staff_orders",{});
-      list.innerHTML=rows.length?rows.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>';
-    }catch(e){list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';}
-    return;
-  }
   try{
     const rows=await srpc("my_orders",{});
     if(!Array.isArray(rows))throw new Error("bad");
@@ -678,6 +689,15 @@ async function renderMine(){
     if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();return;}
     list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
   }
+}
+async function renderDriverOrders(){
+  const box=$("driverList");
+  if(!box)return;
+  box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
+  try{
+    const rows=await srpc("staff_orders",{});
+    box.innerHTML=rows.length?rows.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>';
+  }catch(e){box.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';}
 }
 function empCard(o){
   const cash=`<div class="inline" style="margin-top:8px"><input id="cash-${o.id}" inputmode="decimal" placeholder="الكاش اللي خدته"><button class="primary" onclick="empSet(${o.id},'delivered')">تم التسليم</button></div>`;
