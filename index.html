@@ -2583,7 +2583,11 @@ async function loadSettings(){
   if(!pin&&!own){$("supPhone").value="";if($("couponCard"))$("couponCard").style.display="none";return;}
   try{
     let j=null;
-    if(own){try{j=await srpc("owner_settings_any",{});}catch(e){j=null;}}
+    if(own){
+      if($("supPhone"))$("supPhone").value=SUPPORT_WHATSAPP||"";
+      try{j=await srpc("owner_settings_any",{});}catch(e){j=null;}
+      if(j&&j.support_whatsapp===undefined)j=null;
+    }
     if((!j||!Object.keys(j).length)&&pin)j=await rpc("owner_settings",{p_pin:pin});
     $("supPhone").value=(j&&j.support_whatsapp)||"";
     if($("lateMins"))$("lateMins").value=(j&&j.late_minutes)||45;
@@ -2594,12 +2598,13 @@ async function loadSettings(){
 $("saveSupBtn").onclick=async()=>{
   const m=$("setMsg");m.className="msg";
   const pin=getPin();
-  if(!pin){m.className="msg err";m.textContent="اكتب كلمة سر المالك الأول.";return;}
+  if(!pin&&!isOwnerNow()){m.className="msg err";m.textContent="اكتب كلمة سر المالك الأول.";return;}
   const v=digitsOnly($("supPhone").value);
   if(v&&v.length<8){m.className="msg err";m.textContent="الرقم مش مظبوط، اكتبه بالكود الدولي بدون +.";return;}
   $("saveSupBtn").disabled=true;
   try{
-    await rpc("owner_set_setting",{p_pin:pin,p_key:"support_whatsapp",p_value:v});
+    if(isOwnerNow())await srpc("owner_set_setting_any",{p_key:"support_whatsapp",p_value:v});
+    else await rpc("owner_set_setting",{p_pin:pin,p_key:"support_whatsapp",p_value:v});
     $("supPhone").value=v;m.className="msg ok";m.textContent="اتحفظ.";
     await loadSupport();
   }catch(e){m.className="msg err";m.textContent="مش قادر أحفظ، جرب تاني.";}
@@ -2608,7 +2613,7 @@ $("saveSupBtn").onclick=async()=>{
 $("saveLateBtn").onclick=async()=>{
   const m=$("setMsg");m.className="msg";
   const pin=getPin();
-  if(!pin){m.className="msg err";m.textContent="اكتب كلمة سر المالك الأول.";return;}
+  if(!pin&&!isOwnerNow()){m.className="msg err";m.textContent="اكتب كلمة سر المالك الأول.";return;}
   const v=Number($("lateMins").value);
   if(!v||v<1||v>600){m.className="msg err";m.textContent="اكتب رقم دقايق بين 1 و 600.";return;}
   $("saveLateBtn").disabled=true;
