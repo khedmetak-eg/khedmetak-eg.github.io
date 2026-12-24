@@ -663,12 +663,12 @@ async function renderMine(){
       let driverBlock="";
       if(dname||dphone){
         driverBlock=`<div class="adminnote" style="background:#eef7f1;border-color:#cfe9d9;color:#0f6b46">
-          <div style="font-weight:700;margin-bottom:4px">المندوب: ${esc(dname||"")}</div>
+          <div style="font-weight:700;margin-bottom:4px">المندوب: ${esc(dname||"—")}</div>
           ${dphone?`<div>${esc(dphone)}</div>`:""}
           ${dph?`<div class="row" style="margin-top:6px">
             <a href="https://wa.me/${dph}?text=${encodeURIComponent("السلام عليكم، أنا صاحب طلب "+(o.code||"")+" في خدمتك")}" target="_blank" rel="noopener" style="${linkStyle}">واتساب المندوب</a>
             <a href="tel:${dph}" style="${linkStyle}">اتصال بالمندوب</a>
-          </div>`:""}
+          </div>`:`<div style="margin-top:4px">رقم المندوب غير متاح، كلّم الدعم على واتساب.</div>`}
         </div>`;
       }else if(o.assigned_to){
         driverBlock=`<div class="hint" style="margin-top:6px">المندوب متعيّن، وبياناته هتظهر قريب.</div>`;
