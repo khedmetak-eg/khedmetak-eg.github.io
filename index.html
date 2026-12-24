@@ -340,7 +340,7 @@ button.primary:disabled{opacity:.5}
         <div style="display:flex;gap:8px"><input id="newArea" placeholder="اسم المنطقة"><input id="newFee" inputmode="numeric" placeholder="السعر" style="max-width:110px"></div>
         <button class="primary" id="addAreaBtn" style="padding:10px;font-size:14px">أضف منطقة</button>
       </div>
-      <div class="card">
+      <div class="card" id="couponCard">
         <div style="font-weight:700;margin-bottom:8px">كوبونات الخصم</div>
         <div class="hint">الخصم بيتحسب على سعر التوصيل. لو الخصم أكبر من التوصيل، التوصيل يبقى صفر.</div>
         <div id="couponsBox" style="margin-top:8px"></div>
@@ -1419,7 +1419,9 @@ async function couponPreview(){
     const r=await srpc("coupon_check",{p_code:v,p_fee:fee});
     const d=Number(r&&r.discount)||0;
     m.style.color="#0f6b46";
-    m.textContent="الخصم: "+money(d)+(fee>0?(" — التوصيل هيبقى "+money(Math.max(0,fee-d))):"");
+    const nf=Math.max(0,fee-d);
+    m.textContent="الخصم: "+money(d)+(fee>0?(" — التوصيل هيبقى "+money(nf)):"");
+    if($("submitBtn")&&fee>0)$("submitBtn").textContent="أكد الطلب · "+nf+" جنيه توصيل";
   }catch(e){
     const t=String(e);m.style.color="#a12020";
     if(t.indexOf("coupon_not_found")>-1)m.textContent="الكود مش موجود.";
@@ -1431,7 +1433,10 @@ async function couponPreview(){
 }
 let COUPONS=[];
 async function loadCoupons(){
-  if(!$("couponsBox"))return;
+  const card=$("couponCard");
+  if(!card||!$("couponsBox"))return;
+  if(!isOwnerNow()){card.style.display="none";return;}
+  card.style.display="block";
   try{COUPONS=await srpc("owner_coupons",{})||[];}catch(e){COUPONS=[];}
   renderCoupons();
 }
@@ -1584,6 +1589,10 @@ async function renderMine(quiet){
     await loadNotices();
     await loadTrack(rows);
     if(!rows.length){list.innerHTML='<div class="card"><div class="hint">مفيش أوردرات لسه.</div></div>';MINE_STATE={};return;}
+    try{
+      const ds=await srpc("my_discounts",{});
+      if(Array.isArray(ds))ds.forEach(function(x){const o=rows.find(function(y){return y.code===x.code;});if(o){o.discount=x.discount;o.coupon_code=x.coupon_code;}});
+    }catch(e){}
     MINE=rows;
     const prev=MINE_STATE||{};
     const changed=[];
@@ -2566,12 +2575,16 @@ async function loadSupport(){
     a.style.display=(authMode==="login")?"block":"none";
   }else{a.style.display="none";}
 }
+function isOwnerNow(){return !!(PROFILE&&PROFILE.role==="owner");}
 async function loadSettings(){
   const pin=getPin();
-  $("pinUnlock").style.display=pin?"none":"block";
-  if(!pin){$("supPhone").value="";return;}
+  const own=isOwnerNow();
+  $("pinUnlock").style.display=(own||pin)?"none":"block";
+  if(!pin&&!own){$("supPhone").value="";if($("couponCard"))$("couponCard").style.display="none";return;}
   try{
-    const j=await rpc("owner_settings",{p_pin:pin});
+    let j=null;
+    if(own){try{j=await srpc("owner_settings_any",{});}catch(e){j=null;}}
+    if((!j||!Object.keys(j).length)&&pin)j=await rpc("owner_settings",{p_pin:pin});
     $("supPhone").value=(j&&j.support_whatsapp)||"";
     if($("lateMins"))$("lateMins").value=(j&&j.late_minutes)||45;
   }catch(e){}
@@ -2619,8 +2632,23 @@ $("setPinBtn").onclick=async()=>{
     await loadSettings();
   }catch(e){m.className="msg err";m.textContent="كلمة السر غلط.";}
 };
-async function delArea(id){await rpc("owner_del_area",{p_pin:getPin(),p_id:id});await loadAreas();}
-$("addAreaBtn").onclick=async()=>{const n=$("newArea").value.trim(),f=Number($("newFee").value);if(!n||!f)return;await rpc("owner_add_area",{p_pin:getPin(),p_name:n,p_fee:f});$("newArea").value="";$("newFee").value="";await loadAreas();};
+async function delArea(id){
+  try{
+    if(isOwnerNow()){
+      try{await srpc("owner_del_area_any",{p_id:id});}
+      catch(e1){if(getPin())await rpc("owner_del_area",{p_pin:getPin(),p_id:id});else throw e1;}
+    }else await rpc("owner_del_area",{p_pin:getPin(),p_id:id});
+  }catch(e){toast("مش قادر أحذف المنطقة.");}
+  await loadAreas();
+}
+$("addAreaBtn").onclick=async()=>{const n=$("newArea").value.trim(),f=Number($("newFee").value);if(!n||!f)return;
+  try{
+    if(isOwnerNow()){
+      try{await srpc("owner_add_area_any",{p_name:n,p_fee:f});}
+      catch(e1){if(getPin())await rpc("owner_add_area",{p_pin:getPin(),p_name:n,p_fee:f});else throw e1;}
+    }else await rpc("owner_add_area",{p_pin:getPin(),p_name:n,p_fee:f});
+  }catch(e){toast("مش قادر أضيف المنطقة.");}
+  $("newArea").value="";$("newFee").value="";await loadAreas();};
 
 /* ---------- banned accounts ---------- */
 function banList(title,arr,untilFn){
