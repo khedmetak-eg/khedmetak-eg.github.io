@@ -392,9 +392,16 @@ $("mineGoLogin").onclick=()=>{showTab("order");};
 
 /* ---------- role routing ---------- */
 let applying=false;
-function tsAr(iso){try{return new Date(iso).toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});}catch(e){return String(iso||"");}}
+const TZ="Africa/Cairo";
+function tsAr(iso){try{return new Date(iso).toLocaleString("ar-EG",{timeZone:TZ,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});}catch(e){return String(iso||"");}}
 function orderBanActive(){return !!(PROFILE&&PROFILE.order_ban_until&&new Date(PROFILE.order_ban_until).getTime()>Date.now());}
 function isSuspended(){return !!(PROFILE&&(PROFILE.active===false||(PROFILE.banned_until&&new Date(PROFILE.banned_until).getTime()>Date.now())));}
+function supportLink(){
+  if(!SUPPORT_WHATSAPP)return "";
+  const ph=digitsOnly((PROFILE&&PROFILE.phone)||sessUser().phone||"");
+  const msg="السلام عليكم، حسابي في خدمتك محظور ومحتاج أعرف السبب. رقم الموبايل: "+ph;
+  return `<div class="row" style="margin-top:10px"><a href="https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="padding:8px 12px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">كلّم الدعم على واتساب</a></div>`;
+}
 function suspText(){
   const p=PROFILE||{};
   if(p.banned_until&&new Date(p.banned_until).getTime()>Date.now())return "الحساب موقوف لحد "+tsAr(p.banned_until)+". كلّم الدعم لو محتاج حاجة.";
@@ -410,7 +417,7 @@ function applyOrderBan(){
   if(!c)return;
   if(orderBanActive()){
     c.style.display="block";
-    c.innerHTML='<div style="font-weight:700;margin-bottom:6px">مش مسموح تطلب دلوقتي</div><div style="font-size:14px;color:#3c4a42">'+orderBanText()+'</div>';
+    c.innerHTML='<div style="font-weight:700;margin-bottom:6px">مش مسموح تطلب دلوقتي</div><div style="font-size:14px;color:#3c4a42">'+orderBanText()+'</div>'+supportLink();
     $("orderCard").style.display="none";
   }else{
     c.style.display="none";
@@ -520,7 +527,7 @@ function applyRoleNow(){
     $("banBanner").style.display="none";
     const sc=$("suspendedCard");
     sc.style.display="block";
-    sc.innerHTML='<div style="font-weight:700;margin-bottom:8px">حسابك موقوف</div><div style="font-size:14px;color:#3c4a42">'+suspText()+'</div>';
+    sc.innerHTML='<div style="font-weight:700;margin-bottom:8px">حسابك موقوف</div><div style="font-size:14px;color:#3c4a42">'+suspText()+'</div>'+supportLink();
     return;
   }
   if(isStaff()){
@@ -613,7 +620,7 @@ $("submitBtn").onclick=async()=>{
 };
 
 /* ---------- my orders (customer / employee) ---------- */
-function fmtDate(s){try{const d=new Date(s);return d.toLocaleDateString("ar-EG",{year:"numeric",month:"2-digit",day:"2-digit"})+" · "+d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});}catch(e){return s||"";}}
+function fmtDate(s){try{const d=new Date(s);return d.toLocaleDateString("ar-EG",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"})+" · "+d.toLocaleTimeString("ar-EG",{timeZone:TZ,hour:"2-digit",minute:"2-digit"});}catch(e){return s||"";}}
 function st(s){return {new:"جديد",accepted:"مقبول",held:"معلّق",rejected:"مرفوض",delivered:"تم التسليم",assigned:"متعيّن",delivering:"قيد التوصيل"}[s]||s;}
 function money(n){const v=Number(n||0);return (Math.round(v*100)/100)+" ج.م";}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
