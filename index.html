@@ -56,6 +56,21 @@ button.primary:disabled{opacity:.5}
 .dlogout{margin-top:18px}
 .dlogout button{width:100%;background:#fff;border:1px solid #f0c9c9;color:#a12020;border-radius:12px;padding:12px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
 .dlogout button:active{background:#fdeaea}
+.dform{margin-top:6px}
+.dtitle{font-size:15px;font-weight:800;color:#1d2b23;margin:2px 0 12px}
+.dfield{margin-bottom:12px}
+.dfield label{display:block;font-size:13px;font-weight:700;color:#33453b;margin-bottom:6px}
+.dfield input{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #dfe5e1;border-radius:12px;font-size:15px;font-family:inherit;background:#fff;color:#1d2b23}
+.dfield input:focus{outline:none;border-color:#0f7b4f;box-shadow:0 0 0 3px rgba(15,123,79,.12)}
+.dfield.bad input{border-color:#d9534f;background:#fffafa}
+.dferr{display:none;font-size:12.5px;color:#a12020;margin-top:6px;line-height:1.45}
+.dferr.on{display:block}
+.btnMain{width:100%;padding:14px;border:0;border-radius:12px;background:#0f7b4f;color:#fff;font-size:16px;font-weight:700;font-family:inherit;margin-top:6px;cursor:pointer}
+.btnMain:active{background:#0b6340}
+.btnMain:disabled{opacity:.55;cursor:default}
+.btnLink{display:block;width:100%;background:none;border:0;color:#465349;font-size:14px;font-family:inherit;padding:12px 0 4px;cursor:pointer;text-align:center}
+.dok{display:none;font-size:13px;color:#0f7b4f;font-weight:700;margin-top:10px;text-align:center}
+.dok.on{display:block}
 .drow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #eef1ef;font-size:14px;cursor:pointer}
 @keyframes khflash{0%{background:#fff8d6;border-color:#e8d98a}70%{background:#fff8d6;border-color:#e8d98a}100%{background:#fff;border-color:#e3e8e4}}
 .khflash{animation:khflash 1.8s ease-out 1}
@@ -494,32 +509,42 @@ let DRAWER="home";
 function openDrawer(){DRAWER="home";renderDrawer();$("drawerMask").classList.add("open");$("drawer").classList.add("open");}
 function closeDrawer(){const m=$("drawerMask"),d=$("drawer");if(m)m.classList.remove("open");if(d)d.classList.remove("open");}
 function drawerMsg(t,ok){const m=$("dmsg");if(!m)return;m.className="msg "+(ok?"ok":"err");m.textContent=t;}
+function dClear(){
+  ["derr0","derr1","derr2"].forEach(function(i){const e=$(i);if(e){e.textContent="";e.className="dferr";const f=e.parentElement;if(f&&f.className.indexOf("dfield")>-1)f.className="dfield";}});
+  const ok=$("dok");if(ok){ok.className="dok";ok.textContent="";}
+}
+function dErr(i,msg){const e=$(i);if(!e)return;e.textContent=msg;e.className="dferr on";const f=e.parentElement;if(f&&f.className.indexOf("dfield")>-1)f.className="dfield bad";}
+function dOk(msg){const ok=$("dok");if(ok){ok.textContent=msg;ok.className="dok on";}}
+function backHome(){DRAWER="home";renderDrawer();}
 function renderDrawer(){
   const b=$("drawerBody");if(!b)return;
   const u=sessUser();
   const name=(PROFILE&&PROFILE.name)||u.name||"";
   const phone=(PROFILE&&PROFILE.phone)||u.phone||"";
   if(DRAWER==="name"){
-    b.innerHTML='<div style="font-weight:700;margin-bottom:8px">الاسم</div>'+
-      '<input id="dname" value="'+esc(name)+'">'+
-      '<div class="row" style="margin-top:8px"><button class="primary" onclick="saveName()">حفظ</button><button type="button" onclick="DRAWER=\'home\';renderDrawer()">رجوع</button></div>'+
-      '<div class="msg" id="dmsg"></div>';
+    b.innerHTML='<div class="dform"><div class="dtitle">الاسم</div>'+
+      '<div class="dfield"><label for="dname">الاسم بالكامل</label><input id="dname" value="'+esc(name)+'" autocomplete="name"><div class="dferr" id="derr0"></div></div>'+
+      '<button class="btnMain" id="dbtn" onclick="saveName()">حفظ الاسم</button>'+
+      '<button class="btnLink" type="button" onclick="backHome()">رجوع</button>'+
+      '<div class="dok" id="dok"></div></div>';
     return;
   }
   if(DRAWER==="phone"){
-    b.innerHTML='<div style="font-weight:700;margin-bottom:8px">رقم التليفون</div>'+
-      '<input id="dphone" inputmode="tel" value="'+esc(phone)+'">'+
-      '<div class="row" style="margin-top:8px"><button class="primary" onclick="savePhone()">حفظ</button><button type="button" onclick="DRAWER=\'home\';renderDrawer()">رجوع</button></div>'+
-      '<div class="msg" id="dmsg"></div>';
+    b.innerHTML='<div class="dform"><div class="dtitle">رقم التليفون</div>'+
+      '<div class="dfield"><label for="dphone">رقم الموبايل</label><input id="dphone" inputmode="tel" value="'+esc(phone)+'" autocomplete="tel"><div class="dferr" id="derr0"></div></div>'+
+      '<button class="btnMain" id="dbtn" onclick="savePhone()">حفظ الرقم</button>'+
+      '<button class="btnLink" type="button" onclick="backHome()">رجوع</button>'+
+      '<div class="dok" id="dok"></div></div>';
     return;
   }
   if(DRAWER==="pass"){
-    b.innerHTML='<div style="font-weight:700;margin-bottom:8px">تغيير كلمة المرور</div>'+
-      '<label>كلمة المرور المؤقتة أو الأساسية</label><input id="dpass0" type="password" autocomplete="current-password">'+
-      '<label>كلمة المرور الجديدة</label><input id="dpass1" type="password" placeholder="6 حروف أو أرقام على الأقل" autocomplete="new-password">'+
-      '<label>تأكيد كلمة المرور الجديدة</label><input id="dpass2" type="password" autocomplete="new-password">'+
-      '<div class="row" style="margin-top:8px"><button class="primary" onclick="savePass()">حفظ</button><button type="button" onclick="DRAWER=\'home\';renderDrawer()">رجوع</button></div>'+
-      '<div class="msg" id="dmsg"></div>';
+    b.innerHTML='<div class="dform"><div class="dtitle">تغيير كلمة المرور</div>'+
+      '<div class="dfield"><label for="dpass0">كلمة المرور المؤقتة أو الأساسية</label><input id="dpass0" type="password" autocomplete="current-password"><div class="dferr" id="derr0"></div></div>'+
+      '<div class="dfield"><label for="dpass1">كلمة المرور الجديدة</label><input id="dpass1" type="password" placeholder="6 حروف أو أرقام على الأقل" autocomplete="new-password"><div class="dferr" id="derr1"></div></div>'+
+      '<div class="dfield"><label for="dpass2">تأكيد كلمة المرور الجديدة</label><input id="dpass2" type="password" autocomplete="new-password"><div class="dferr" id="derr2"></div></div>'+
+      '<button class="btnMain" id="dbtn" onclick="savePass()">تغيير كلمة المرور</button>'+
+      '<button class="btnLink" type="button" onclick="backHome()">رجوع</button>'+
+      '<div class="dok" id="dok"></div></div>';
     return;
   }
   b.innerHTML=
@@ -533,8 +558,10 @@ function renderDrawer(){
     '<div class="msg" id="dmsg"></div>';
 }
 async function saveName(){
+  dClear();
   const v=$("dname").value.trim();
-  if(!v){drawerMsg("اكتب الاسم.");return;}
+  if(!v){dErr("derr0","اكتب الاسم.");return;}
+  const btn=$("dbtn");if(btn)btn.disabled=true;
   try{
     await srpc("update_my_profile",{p_name:v});
     if(PROFILE)PROFILE.name=v;
@@ -542,45 +569,51 @@ async function saveName(){
     saveSess(Object.assign({},SESS,{user:{name:v,phone:u.phone||""}}));
     saveProf({role:curRole(),name:v,phone:u.phone||""});
     if($("whoName"))$("whoName").textContent=v;
-    drawerMsg("اتحفظ الاسم.",true);
-    DRAWER="home";setTimeout(renderDrawer,700);
-  }catch(e){drawerMsg("مش قادر أحفظ الاسم، جرب تاني.");}
+    dOk("اتحفظ الاسم.");
+    setTimeout(backHome,900);
+  }catch(e){dErr("derr0","مش قادر أحفظ الاسم، جرب تاني.");}
+  finally{if(btn)btn.disabled=false;}
 }
 async function savePhone(){
+  dClear();
   const v=normPhone($("dphone").value);
-  if(!/^01\d{9}$/.test(v)){drawerMsg("الرقم لازم 11 رقم ويبدأ بـ 01.");return;}
+  if(!/^01\d{9}$/.test(v)){dErr("derr0","الرقم لازم 11 رقم ويبدأ بـ 01.");return;}
+  const btn=$("dbtn");if(btn)btn.disabled=true;
   try{
     await srpc("update_my_profile",{p_phone:v});
     if(PROFILE)PROFILE.phone=v;
     const u=sessUser();
     saveSess(Object.assign({},SESS,{user:{name:u.name||"",phone:v}}));
     saveProf({role:curRole(),name:u.name||"",phone:v});
-    drawerMsg("اتحفظ الرقم. الرقم الجديد ده بقى رقم الدخول بتاعك — سجّل بيه المرة الجاية.",true);
-    setTimeout(function(){DRAWER="home";renderDrawer();},1200);
+    dOk("اتحفظ الرقم. الرقم الجديد ده بقى رقم الدخول بتاعك — سجّل بيه المرة الجاية.");
+    setTimeout(backHome,1600);
   }catch(e){
     const t=String(e);
-    if(t.indexOf("phone_taken")>-1)drawerMsg("الرقم ده مستخدم بالفعل.");
-    else if(t.indexOf("bad_phone")>-1)drawerMsg("الرقم مش صحيح.");
-    else drawerMsg("مش قادر أحفظ الرقم، جرب تاني.");
-  }
+    if(t.indexOf("phone_taken")>-1)dErr("derr0","الرقم ده مستخدم بالفعل.");
+    else if(t.indexOf("bad_phone")>-1)dErr("derr0","الرقم مش صحيح.");
+    else dErr("derr0","مش قادر أحفظ الرقم، جرب تاني.");
+  }finally{if(btn)btn.disabled=false;}
 }
 async function savePass(){
+  dClear();
   const cur=$("dpass0").value,p1=$("dpass1").value,p2=$("dpass2").value;
-  if(!cur){drawerMsg("اكتب كلمة المرور المؤقتة أو الأساسية.");return;}
-  if(!p1||p1.length<6){drawerMsg("الباسورد لازم 6 حروف أو أرقام على الأقل.");return;}
-  if(p1!==p2){drawerMsg("الباسورد غير مطابق");return;}
+  if(!cur){dErr("derr0","اكتب كلمة المرور المؤقتة أو الأساسية.");return;}
+  if(!p1||p1.length<6){dErr("derr1","الباسورد لازم 6 حروف أو أرقام على الأقل.");return;}
+  if(p1!==p2){dErr("derr2","الباسورد غير مطابق");return;}
+  const btn=$("dbtn");if(btn)btn.disabled=true;
   try{
     const phone=(PROFILE&&PROFILE.phone)||sessUser().phone||"";
     const vr=await fetch(SB+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"apikey":KEY,"Content-Type":"application/json"},body:JSON.stringify({email:phoneEmail(phone),password:cur})});
-    if(!vr.ok){drawerMsg("الباسورد المؤقت منتهي، تواصل مع الدعم الفني لطلب باسورد مؤقت جديد");return;}
+    if(!vr.ok){dErr("derr0","الباسورد المؤقت منتهي، تواصل مع الدعم الفني لطلب باسورد مؤقت جديد");return;}
     const tok=await ensureToken();
     if(!tok)throw new Error("noauth");
     const r=await fetch(SB+"/auth/v1/user",{method:"PUT",headers:{"apikey":KEY,"Authorization":"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify({password:p1})});
     if(!r.ok)throw new Error("fail");
     try{await srpc("log_account_event",{p_kind:"password"});}catch(e){}
     $("dpass0").value="";$("dpass1").value="";$("dpass2").value="";
-    drawerMsg("اتغيرت كلمة المرور. استخدمها المرة الجاية.",true);
-  }catch(e){drawerMsg("مش قادر أغير كلمة المرور، جرب تاني.");}
+    dOk("اتغيرت كلمة المرور. استخدمها المرة الجاية.");
+  }catch(e){dErr("derr1","مش قادر أغير كلمة المرور، جرب تاني.");}
+  finally{if(btn)btn.disabled=false;}
 }
 async function logUserEvent(id,kind,detail){
   try{await srpc("log_user_event",{p_user:id,p_kind:kind,p_detail:detail||null});}catch(e){}
