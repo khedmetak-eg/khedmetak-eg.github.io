@@ -906,8 +906,8 @@ $("claimBtn").onclick=async()=>{
 };
 
 /* ---------- capabilities + addresses + invoice + complaints + schedule ---------- */
-const CAP={addr:false,comp:false,sched:false,notices:false,pid:false,log:false};
-let MYPID=null,PIDMAP={};
+const CAP={addr:false,comp:false,sched:false,notices:false,pid:false,log:false,presence:false};
+let MYPID=null,PIDMAP={},PRESENCE={},LAST_BEAT=0;
 let CAP_PROBED=false;
 let ADDRS=[];
 async function probeCaps(){
@@ -917,6 +917,7 @@ async function probeCaps(){
   try{await srpc("my_order_notices",{});CAP.notices=true;}catch(e){CAP.notices=false;}
   try{MYPID=await srpc("my_public_id",{});CAP.pid=!!MYPID;}catch(e){CAP.pid=false;MYPID=null;}
   try{await srpc("site_log_list",{p_limit:1});CAP.log=true;}catch(e){CAP.log=false;}
+  try{await srpc("staff_presence",{});CAP.presence=true;}catch(e){CAP.presence=false;}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
   const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
@@ -2054,6 +2055,27 @@ function customerStatementHtml(s){
     accountEventsHtml(s.account_events)+
     '</div>';
 }
+function heartbeat(){
+  if(!(SESS&&SESS.access_token))return;
+  const now=Date.now();
+  if(now-LAST_BEAT<120000)return;
+  LAST_BEAT=now;
+  try{srpc("heartbeat",{}).catch(function(){});}catch(e){}
+}
+function presenceLine(id){
+  if(!CAP.presence)return "";
+  const t=PRESENCE[id];
+  if(!t)return '<div class="hint">مفيش بيانات اتصال لسه.</div>';
+  const at=new Date(t);
+  if(isNaN(at.getTime()))return "";
+  const mins=(Date.now()-at.getTime())/60000;
+  if(mins<=2)return '<div style="font-size:13px;color:#0f6b46;font-weight:700">🟢 متصل دلوقتي</div>';
+  return '<div style="font-size:13px;color:#5a625d">⚪ آخر ظهور: '+esc(fmtDate(t))+'</div>';
+}
+async function loadPresence(){
+  if(!CAP.presence)return;
+  try{PRESENCE=await srpc("staff_presence",{})||{};}catch(e){PRESENCE={};}
+}
 async function loadPidMap(){
   if(!CAP.pid)return;
   try{PIDMAP=await srpc("staff_public_ids",{})||{};}catch(e){PIDMAP={};}
@@ -2097,10 +2119,12 @@ async function renderCustomers(){
     const cs=await srpc("staff_list",{p_role:"customer"})||[];
     CUSTOMERS=cs;
     await loadPidMap();
+    await loadPresence();
     box.innerHTML=cs.length?cs.map(p=>`<div class="card person" data-acc="${esc((p.name||"")+" "+(p.phone||"")+" "+pidOf(p.id))}">
       <h3>${esc(p.name||"")}</h3>
       <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${pidOf(p.id)?" · ID: "+esc(pidOf(p.id)):""}</p>
       <p>انضم ${esc(fmtDate(p.created_at))}</p>
+      ${presenceLine(p.id)}
       <div class="row">
         <button onclick="quickRole('${p.id}','employee')">تعيين مندوب</button>
         <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
@@ -2531,6 +2555,11 @@ function logVisit(){
     if(SESS&&SESS.access_token)probeCaps();
   }
   applyRole();
+  heartbeat();
+  setInterval(heartbeat,120000);
+  ["click","keydown","touchstart"].forEach(function(ev){
+    document.addEventListener(ev,function(){if(document.visibilityState==="visible")heartbeat();},{passive:true});
+  });
   document.addEventListener("visibilitychange",()=>{
     if(document.visibilityState==="visible"){
       recheckRole();
