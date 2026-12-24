@@ -1680,13 +1680,24 @@ async function doVerify(){
   if(!v){m.className="msg err";m.textContent="اكتب الكود الأول.";return;}
   $("verifyBtn").disabled=true;
   try{
-    await srpc("verify_my_account",{p_code:v});
-    VERIF={verified:true,attempts_left:5};
-    inp.value="";
-    m.className="msg ok";m.textContent="تم التحقق من الرقم — تقدر تطلب دلوقتي.";
-    paintVerifyCard();
-    toast("تم التحقق من الرقم.");
-    try{await refreshMe();}catch(e){}
+    const r=await srpc("verify_my_account",{p_code:v});
+    const okk=!!(r&&r.verified);
+    const err=(r&&r.error)||"";
+    if(okk){
+      VERIF={verified:true,attempts_left:5};
+      inp.value="";
+      m.className="msg ok";m.textContent="تم التحقق من الرقم — تقدر تطلب دلوقتي.";
+      paintVerifyCard();
+      toast("تم التحقق من الرقم.");
+      try{await refreshMe();}catch(e){}
+    }else{
+      m.className="msg err";
+      if(err==="wrong_code")m.textContent="الكود غلط. راجع الكود اللي وصلك من الدعم.";
+      else if(err==="too_many_attempts")m.textContent="عدد المحاولات خلص. كلّم الدعم على واتساب يبعتلك كود جديد.";
+      else if(err==="bad_code")m.textContent="اكتب الكود الأول.";
+      else m.textContent="مش قادر أتحقق دلوقتي، جرب تاني.";
+      if(r&&typeof r.attempts_left!=="undefined"){VERIF={verified:false,attempts_left:r.attempts_left};paintVerifyCard();}
+    }
   }catch(e){
     const t=String(e);
     m.className="msg err";
