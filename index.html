@@ -1463,6 +1463,12 @@ async function toggleAvail(){
     PROFILE.available=(r&&typeof r.available==="boolean")?r.available:!open;
     saveProf(PROFILE);
     toast(PROFILE.available?"استلام الطلبات مفتوح.":"تم اغلاق استلام الطلبات");
+    if(PROFILE.available){
+      try{
+        const n=await srpc("auto_assign_waiting",{});
+        if(n)toast("اتعيّنلك "+n+(n===1?" طلب":" طلبات")+" مستنية.");
+      }catch(e){}
+    }
     SEEN_IDS=null;
     await renderDriverOrders(true);
   }catch(e){toast("مش قادر أغير حالة الاستلام، جرب تاني.");}
@@ -2012,7 +2018,9 @@ async function setComm(id){
   catch(e){toast("مش قادر أحفظ العمولة.");}
 }
 async function setActive(id,active){
-  try{await srpc("staff_set_active",{p_user:id,p_active:active,p_until:null});toast("اتحدّث.");renderPeople();}
+  try{await srpc("staff_set_active",{p_user:id,p_active:active,p_until:null});
+    if(active){try{await srpc("auto_assign_waiting",{});}catch(e){}}
+    toast("اتحدّث.");renderPeople();}
   catch(e){toast("مش قادر أعدّل الحساب.");}
 }
 async function resetPw(id,phone,name){
