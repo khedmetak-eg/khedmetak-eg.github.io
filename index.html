@@ -381,6 +381,7 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
         <div class="hint">لو فاضي، الطلب بيتنفذ في أقرب وقت.</div>
       </div>
       <button class="primary" id="submitBtn">أكد الطلب</button>
+      <div class="hint" style="text-align:center;margin-top:8px">بإرسال الطلب إنت موافق على <a href="#" onclick="openRules();return false;" style="color:#c2410c;font-weight:700">قوانين الأبلكيشن</a>.</div>
       <div class="msg" id="msg"></div>
     </div>
   </div>
@@ -859,6 +860,10 @@ function renderDrawer(){
       '<div class="drow" onclick="DRAWER=\'pass\';renderDrawer()"><span>تغيير كلمة المرور</span><b>›</b></div>'+
       (CAP.pid&&MYPID?'<div class="drow" style="cursor:default"><span>رقم الحساب</span><b>'+esc(MYPID)+'</b></div>':"")+
     '</div>'+
+    '<div class="dsecTitle">المساعدة</div>'+
+    '<div class="dsec">'+
+      '<div class="drow" onclick="closeDrawer();openRules()"><span>قوانين الأبلكيشن</span><b>›</b></div>'+
+    '</div>'+
     '<div class="dlogout"><button type="button" onclick="closeDrawer();doLogout()">تسجيل خروج</button></div>'+
     '<div class="msg" id="dmsg"></div>';
 }
@@ -1000,7 +1005,41 @@ function banBlock(p){
       <button onclick="banUser('${p.id}','clear')">رفع الحظر</button>
     </div>
     <div class="hint">المدة بالدقايق (1440 = يوم). لو الخانة فاضية أو 0 يبقى الحظر نهائي. السبب مطلوب قبل الحظر.</div>
+    <div class="row"><button type="button" onclick="warnUser('${p.id}')">تحذير بس (من غير حظر)</button></div>
+    <div class="penbox" id="pen-${p.id}" data-pen="${p.id}"><div class="hint">سجل الجزاءات...</div></div>
   </div>`;
+}
+function penKindAr(k){return {warning:"تحذير",order_ban:"منع من الطلبات",suspend:"إيقاف حساب"}[k]||k;}
+function penLine(x){
+  const dur=(x.minutes==null||Number(x.minutes)===0)?"نهائي":(Number(x.minutes)>=1440?(Math.round(Number(x.minutes)/1440)+" يوم"):(Number(x.minutes)+" دقيقة"));
+  return '<div class="penrow"><b>'+esc(penKindAr(x.kind))+'</b>'+
+    (x.kind==="warning"?"":(' — '+esc(dur)))+
+    (x.reason?(' · '+esc(x.reason)):"")+
+    '<div class="hint">'+esc(x.by_name||"")+(x.at?(" · "+esc(tsAr(x.at))):"")+'</div></div>';
+}
+async function loadPenalties(id){
+  const box=document.getElementById("pen-"+id);
+  if(!box)return;
+  try{
+    const arr=await srpc("staff_penalties",{p_user:id});
+    const rows=Array.isArray(arr)?arr:[];
+    box.innerHTML='<div style="font-weight:700;font-size:13px;margin:8px 0 4px">سجل الجزاءات</div>'+
+      (rows.length?rows.map(penLine).join(""):'<div class="hint">مفيش جزاءات على الحساب ده.</div>');
+  }catch(e){box.innerHTML='<div class="hint">سجل الجزاءات غير متاح.</div>';}
+}
+function loadAllPenalties(){
+  document.querySelectorAll("[data-pen]").forEach(function(el){loadPenalties(el.getAttribute("data-pen"));});
+}
+async function warnUser(id){
+  const sel=document.getElementById("banreason-"+id),txt=document.getElementById("banreasonx-"+id);
+  const reason=(txt&&txt.value?txt.value:"").trim()||(sel&&sel.value&&sel.value!=="__other"?sel.value:"");
+  if(!reason){toast("اكتب سبب التحذير الأول — العميل هيشوفه.");try{if(txt)txt.focus();}catch(e){}return;}
+  try{
+    await srpc("staff_add_penalty",{p_user:id,p_kind:"warning",p_reason:reason,p_minutes:null});
+    await logUserEvent(id,"warn","تحذير — "+reason);
+    toast("اتسجل التحذير.");
+    loadPenalties(id);
+  }catch(e){toast("مش قادر أسجل التحذير.");}
 }
 let pendingBan=null;
 async function banUser(id,kind){
@@ -1031,11 +1070,15 @@ async function banUser(id,kind){
   try{
     await srpc("staff_ban",{p_user:id,p_kind:kind,p_minutes:minutes});
     try{await srpc("staff_set_ban_note",{p_user:id,p_kind:kind,p_reason:kind==="clear"?null:reason});}catch(e){}
+    if(kind!=="clear"){
+      try{await srpc("staff_add_penalty",{p_user:id,p_kind:(kind==="orders"?"order_ban":"suspend"),p_reason:reason,p_minutes:minutes});}catch(e){}
+    }
     await logUserEvent(id,kind==="clear"?"unban":"ban",(kind==="orders"?"من الطلبات":(kind==="account"?"إيقاف الحساب":"رفع الحظر"))+(kind==="clear"?"":(" — "+reason)));
     toast(kind==="clear"?"اترفع الحظر.":"اتحدّث.");
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
     if($("subSet").style.display!=="none")loadBans();
+    loadPenalties(id);
   }catch(e){toast("مش قادر أعدّل الحساب.");}
 }
 function adminHash(){return (location.hash||"").toLowerCase().indexOf("admin")>-1;}
@@ -2470,7 +2513,7 @@ function staffCard(o){
     <p>${esc(o.details||"")}</p>
     ${o.notes?`<p class="hint">ملاحظات: ${esc(o.notes)}</p>`:""}
     <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}${o.cash_handed_at?" — اتسلّم "+esc(fmtDate(o.cash_handed_at)):""}</p>
-    ${(o.stars!=null&&o.stars!=="")?`<p>تقييم العميل: ${"★".repeat(Number(o.stars))} (${esc(o.stars)}/5)</p>`:""}
+    ${(o.stars!=null&&o.stars!=="")?`<p>تقييم العميل: ${"★".repeat(Number(o.stars))} (${esc(o.stars)}/5)</p><div class="row"><button type="button" onclick="askDelRating('${esc(o.code)}')">حذف التقييم</button></div>`:""}
     ${o.staff_note?`<div class="adminnote">رسالة للمندوب: ${esc(o.staff_note)}</div>`:""}
     <div id="trk-${esc(o.code||"")}">${trackHtml(o)}</div>
     <div class="row" style="margin-top:8px"><a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a>${CAP.chat?`<button type="button" onclick="openChat('${esc(o.code||"")}',true)">شات الطلب</button>`:""}</div>
@@ -2603,7 +2646,8 @@ function driverProfileHtml(p){
     const cm=r.comment?('<div style="margin-top:4px">«'+esc(r.comment)+'»</div>'):'';
     return '<div class="adminnote" style="margin-top:6px">'+
       '<div><b>'+("★".repeat(stars))+'</b> ('+esc(stars)+'/5) '+reasonChip(r.reason)+'</div>'+
-      (r.code?('<div class="hint">'+esc(r.code)+(r.created_at?" · "+esc(fmtDate(r.created_at)):"")+'</div>'):"")+cm+'</div>';
+      (r.code?('<div class="hint">'+esc(r.code)+(r.created_at?" · "+esc(fmtDate(r.created_at)):"")+'</div>'):"")+cm+
+      (r.code?('<div class="row" style="margin-top:6px"><button type="button" onclick="askDelRating(\''+esc(r.code)+'\')">حذف التقييم</button></div>'):"")+'</div>';
   }).join("");
   const rd=Number(p.reason_delivery||0),rb=Number(p.reason_behavior||0),rp=Number(p.reason_product||0),ro=Number(p.reason_other||0);
   const breakdown=(rd+rb+rp+ro)?('<div class="hint" style="margin-top:6px">سوء التوصيل '+rd+' · سوء المعاملة '+rb+' · سوء المنتج '+rp+(ro?(' · حاجة تانية '+ro):"")+'</div>'):"";
@@ -2681,6 +2725,7 @@ function personCard(p,kind){
   </div>`;
 }
 async function renderPeople(){
+  setTimeout(function(){try{loadAllPenalties();}catch(e){}},400);
   try{
     const emp=await srpc("staff_list",{p_role:"employee"})||[];
     const adm=await srpc("staff_list",{p_role:"admin"})||[];
@@ -2845,6 +2890,7 @@ async function changePublicId(id,name){
   }
 }
 async function renderCustomers(){
+  setTimeout(function(){try{loadAllPenalties();}catch(e){}},400);
   const box=$("customersList");
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
@@ -3297,6 +3343,7 @@ async function doDeleteUser(id){
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
     if($("subSet").style.display!=="none")loadBans();
+    loadPenalties(id);
   }catch(e){toast("مش قادر أحذف الحساب.");}
 }
 function deleteUserBtn(p){
@@ -3442,6 +3489,58 @@ function setSiteOpen(target){
 loadSiteOpen();
 setInterval(loadSiteOpen,60000);
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")loadSiteOpen();});
+</script>
+
+<script>
+/* ===== قوانين الأبلكيشن + حذف التقييم ===== */
+var RULES=[
+ {t:"١) طلبات وهمية",d:"طلب من غير نية شراء أو بيانات وهمية.",p:"أول مرة: تحذير + منع من الطلبات ٣ أيام · التكرار: ١٤ يوم · المرة التالتة: إيقاف الحساب."},
+ {t:"٢) إلغاء متكرر بعد تعيين المندوب",d:"إلغاء الطلب بعد ما مندوب ياخده، ٣ مرات في ٣٠ يوم.",p:"منع من الطلبات ٧ أيام."},
+ {t:"٣) سوء استخدام الشات أو إهانة المندوب",d:"سب أو إهانة أو رسائل خارج حدود الطلب.",p:"أول مرة: تحذير · التكرار: منع من الطلبات ٧ أيام."},
+ {t:"٤) اسم أو صورة مخالفة",d:"اسم أو صورة فيها إساءة أو مخالفة للآداب.",p:"تعديل خلال ٢٤ ساعة، وإلا إيقاف الحساب لحد التعديل."},
+ {t:"٥) تقييم كاذب أو تشهير",d:"تقييم مندوب أو منتج بشكل غير حقيقي أو بغرض الإضرار.",p:"حذف التقييم + تحذير · التكرار: منع من الطلبات ١٤ يوم."},
+ {t:"٦) مخالفة الشروط",d:"أي مخالفة تانية لشروط استخدام التطبيق.",p:"إيقاف الحساب ٣٠ يوم."}
+];
+function openRules(){
+  var ov=document.getElementById("rulesView");
+  if(ov){ov.style.display="flex";return;}
+  ov=document.createElement("div");
+  ov.id="rulesView";
+  ov.setAttribute("style","display:flex;position:fixed;inset:0;z-index:99990;background:rgba(17,24,39,.55);padding:16px;overflow:auto;direction:rtl;align-items:flex-start;justify-content:center");
+  var items=RULES.map(function(r){
+    return '<div class="card" style="margin-top:10px;text-align:right">'+
+      '<div style="font-weight:800;color:#c2410c;margin-bottom:4px">'+r.t+'</div>'+
+      '<div style="font-size:13.5px;color:#374151;line-height:1.8">'+r.d+'</div>'+
+      '<div style="font-size:13px;color:#111827;margin-top:6px;font-weight:700">الجزاء: '+r.p+'</div>'+
+    '</div>';
+  }).join("");
+  ov.innerHTML='<div style="max-width:390px;width:100%;background:#fff;border-radius:22px;padding:18px 16px;box-shadow:0 20px 46px rgba(0,0,0,.25)">'+
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">'+
+      '<div style="font-size:19px;font-weight:800;color:#c2410c">قوانين الأبلكيشن</div>'+
+      '<button type="button" onclick="closeRules()" style="border:none;background:#f3f4f6;border-radius:10px;width:34px;height:34px;font-size:18px;cursor:pointer">×</button>'+
+    '</div>'+
+    '<div style="font-size:13.5px;color:#4b5563;line-height:1.9;margin-top:8px">باستخدامك خدمتك إنت موافق على القوانين دي. الهدف إن الطلبات توصل لكل الناس بعدل، وإن المندوبين يتعاملوا باحترام.</div>'+
+    items+
+    '<div class="card" style="margin-top:12px;background:#fff7ed;border-color:#fed7aa">'+
+      '<div style="font-weight:800;color:#9a3412;margin-bottom:6px">إيه الفرق بين «منع من الطلبات» و«إيقاف الحساب»؟</div>'+
+      '<div style="font-size:13.5px;color:#7c2d12;line-height:1.9"><b>منع من الطلبات:</b> تقدر تدخل التطبيق وتشوف أوردراتك القديمة، بس مش هتقدر تعمل طلب جديد لحد ما المدة تخلص.<br><b>إيقاف الحساب:</b> مش هتقدر تدخل التطبيق خالص لحد ما الإيقاف يخلص أو الدعم يفتحه.</div>'+
+    '</div>'+
+    '<div style="font-size:13px;color:#4b5563;margin-top:10px;line-height:1.8">أي جزاء بيتسجل على حسابك بالسبب والمدة، وتقدر تسأل الدعم عنه في أي وقت.'+(typeof SUPPORT_WHATSAPP!=="undefined"&&SUPPORT_WHATSAPP?(' <a href="https://wa.me/'+SUPPORT_WHATSAPP+'" target="_blank" style="color:#0f7b4f;font-weight:700">كلّم الدعم على واتساب</a>'):"")+'</div>'+
+  '</div>';
+  document.body.appendChild(ov);
+}
+function closeRules(){var ov=document.getElementById("rulesView");if(ov)ov.style.display="none";}
+function askDelRating(code){
+  if(!code)return;
+  if(!confirm("هتحذف تقييم الأوردر "+code+" نهائي؟ التقييم هيتشال من ملف المندوب ومن الأوردر."))return;
+  srpc("staff_delete_rating",{p_id:code}).then(function(){
+    toast("اتحذف التقييم.");
+    try{if(document.getElementById("staffOrders")&&document.getElementById("staffOrders").offsetParent)renderStaffOrders();}catch(e){}
+  }).catch(function(e){
+    var t=String(e);
+    toast(t.indexOf("unauthorized")>-1?"ده للمالك والأدمن بس.":(t.indexOf("not_found")>-1?"التقييم مش موجود، اعرض الصفحة تاني.":"مش قادر أحذف التقييم."));
+  });
+}
 </script>
 </body>
 </html>
