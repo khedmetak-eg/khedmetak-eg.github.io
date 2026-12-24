@@ -2109,6 +2109,28 @@ function filterAccounts(){
   if(cnt)cnt.textContent=q?("الظاهر: "+shown+" من "+cards.length):("الإجمالي: "+cards.length);
 }
 function pidOf(id){return PIDMAP[id]||"";}
+async function transferOwnership(id,name){
+  if(!(PROFILE&&PROFILE.role==="owner")){toast("نقل الملكية للمالك بس.");return;}
+  const warn="⚠️ تحذير: نقل الملكية مش سهل الرجوع فيه.\n\n"+
+    "الحساب ده هيبقى المالك الكامل للموقع (يشوف ويعدّل كل حاجة)، وحسابك انت هيبقى أدمن عادي.\n\n"+
+    "للتأكيد اكتب رقم تليفون "+name+" أو رقم حسابه:";
+  const typed=prompt(warn,"");
+  if(typed===null)return;
+  try{
+    await srpc("transfer_ownership",{p_target:id,p_confirm:typed});
+    toast("اتنقلت الملكية لـ "+name+".");
+    try{await refreshMe();}catch(e){}
+    applyRole();probeCaps();
+    if(curRole()==="admin"||curRole()==="owner")renderCustomers();
+  }catch(e){
+    const t=String(e);
+    if(t.indexOf("confirm_mismatch")>-1)toast("الرقم مش مطابق، مفيش حاجة اتنقلت.");
+    else if(t.indexOf("same_account")>-1)toast("ده حسابك انت.");
+    else if(t.indexOf("already_owner")>-1)toast("الحساب ده مالك بالفعل.");
+    else if(t.indexOf("unauthorized")>-1)toast("نقل الملكية للمالك بس.");
+    else toast("مش قادر أنقل الملكية، جرب تاني.");
+  }
+}
 async function changePublicId(id,name){
   if(!(PROFILE&&PROFILE.role==="owner")){toast("تغيير الرقم للمالك بس.");return;}
   const cur=pidOf(id);
@@ -2145,6 +2167,7 @@ async function renderCustomers(){
         <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
         <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
         ${(PROFILE&&PROFILE.role==="owner")?`<button type="button" onclick="changePublicId('${p.id}','${esc(p.name||"")}')">تغيير الـ ID</button>`:""}
+        ${(PROFILE&&PROFILE.role==="owner")?`<button type="button" onclick="transferOwnership('${p.id}','${esc(p.name||"")}')">نقل الملكية</button>`:""}
         ${deleteUserBtn(p)}
       </div>
       <div class="row" style="margin-top:8px"><button type="button" onclick="openCustomerStatement('${p.id}')">كشف الحساب</button></div>
