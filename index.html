@@ -57,6 +57,7 @@ button.primary:disabled{opacity:.5}
 .tempbox{background:#fff8d6;border:1px solid #f2e08a;border-radius:10px;padding:10px;margin-top:8px;font-size:14px}
 .tempbox input{font-family:monospace;font-size:16px;text-align:center;letter-spacing:1px;margin-top:6px}
 .banner{background:#fdeaea;color:#a12020;border-radius:10px;padding:10px;font-size:14px;margin-bottom:10px}
+.adminnote{background:#eef4ff;border:1px solid #cfe0ff;color:#1d3f7a;border-radius:10px;padding:9px;margin-top:8px;font-size:14px}
 </style>
 </head>
 <body>
@@ -528,6 +529,7 @@ function empCard(o){
     <p>${o.shop_type==="specific"?"محل: "+esc(o.shop_name||""):"أي محل"} — توصيل ${esc(o.delivery_fee)} ج.م</p>
     <p>${esc(o.details||"")}</p>
     ${o.notes?`<p class="hint">${esc(o.notes)}</p>`:""}
+    ${o.staff_note?`<div class="adminnote">رسالة من الإدارة: ${esc(o.staff_note)}</div>`:""}
     ${(o.status==="delivered"||o.status==="rejected")?"":`<div class="row">
       <button onclick="empSet(${o.id},'accepted')">قبول</button>
       <button onclick="empSet(${o.id},'delivering')">جاري التوصيل</button>
@@ -587,10 +589,16 @@ function staffCard(o){
     <p>${esc(o.details||"")}</p>
     ${o.notes?`<p class="hint">ملاحظات: ${esc(o.notes)}</p>`:""}
     <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}</p>
+    ${o.staff_note?`<div class="adminnote">رسالة للمندوب: ${esc(o.staff_note)}</div>`:""}
     <div class="inline" style="margin-top:8px">
       <select id="asg-${o.id}"><option value="">تعيين لمندوب</option>${opts}</select>
       <button class="primary" onclick="assignOrder(${o.id})">تعيين</button>
     </div>
+    <div class="inline" style="margin-top:8px">
+      <input id="note-${o.id}" placeholder="رسالة للمندوب" value="${esc(o.staff_note||"")}">
+      <button class="primary" onclick="sendNote(${o.id})">ابعت</button>
+    </div>
+    ${o.staff_note?`<div class="row"><button onclick="clearNote(${o.id})">مسح الرسالة</button></div>`:""}
     <div class="row">
       <button onclick="staffSet(${o.id},'accepted')">قبول</button>
       <button onclick="staffSet(${o.id},'delivering')">جاري التوصيل</button>
@@ -602,6 +610,17 @@ function staffCard(o){
       <button class="primary" onclick="staffSet(${o.id},'delivered')">تم التسليم</button>
     </div>
   </div>`;
+}
+async function sendNote(id){
+  const el=$("note-"+id);
+  const v=el?el.value.trim():"";
+  if(!v){toast("اكتب الرسالة الأول.");return;}
+  try{await srpc("staff_set_note",{p_id:id,p_note:v});toast("اتبعتت للمندوب.");renderStaffOrders();}
+  catch(e){toast("مش قادر أبعت الرسالة، جرب تاني.");}
+}
+async function clearNote(id){
+  try{await srpc("staff_set_note",{p_id:id,p_note:""});toast("اتمسحت.");renderStaffOrders();}
+  catch(e){toast("مش قادر أمسح الرسالة.");}
 }
 async function assignOrder(id){
   const sel=$("asg-"+id);
