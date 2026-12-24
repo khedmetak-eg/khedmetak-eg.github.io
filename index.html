@@ -1519,11 +1519,72 @@ async function renderPeople(){
     $("adminsList").innerHTML=adm.length?adm.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>';
   }catch(e){toast("مش قادر أجيب القايمة.");}
 }
+let CUSTOMERS=[];
+function custBanText(s){
+  const now=Date.now();
+  if(s.active===false){
+    if(s.banned_until&&new Date(s.banned_until).getTime()>now)return "موقوف لحد "+fmtDate(s.banned_until);
+    return "موقوف نهائي";
+  }
+  if(s.banned_until&&new Date(s.banned_until).getTime()>now)return "موقوف لحد "+fmtDate(s.banned_until);
+  return "";
+}
+async function openCustomerStatement(id){
+  const box=$("cst-"+id);
+  if(!box)return;
+  if(box.getAttribute("data-open")==="1"){box.innerHTML="";box.setAttribute("data-open","0");return;}
+  box.setAttribute("data-open","1");
+  box.innerHTML='<div class="hint">جاري التحميل...</div>';
+  try{
+    const s=await srpc("customer_statement",{p_user:id});
+    box.innerHTML=customerStatementHtml(s);
+  }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب كشف الحساب.</div>';}
+}
+function customerStatementHtml(s){
+  const joined=(function(){
+    const c=(CUSTOMERS||[]).find(function(x){return x.id===s.user_id;});
+    return c&&c.created_at?fmtDate(c.created_at):"";
+  })();
+  const ban=custBanText(s);
+  const steps=function(o){
+    const rows=[["اتعمل",o.created_at],["اتعيّن للمندوب",o.assigned_at],["قبل الطلب",o.accepted_at],["استلم من المحل",o.picked_at],["سلّم",o.delivered_at],["اتلغى",o.cancelled_at],["اتعلّق",o.held_at]];
+    return rows.filter(function(r){return r[1];}).map(function(r){
+      return '<div class="row" style="justify-content:space-between;font-size:13px;margin-top:2px"><span>'+r[0]+'</span><span>'+esc(fmtDate(r[1]))+'</span></div>';
+    }).join("");
+  };
+  const orders=(s.orders||[]).map(function(o){
+    const rate=o.stars?('<div style="margin-top:6px">'+("★".repeat(Number(o.stars)))+' ('+esc(o.stars)+'/5) '+reasonChip(o.reason)+(o.rating_note?('<div style="margin-top:2px">«'+esc(o.rating_note)+'»</div>'):"")+'</div>'):"";
+    const mins=(o.minutes_total!=null||o.minutes_with_driver!=null)?('<div class="hint" style="margin-top:6px">من التعيين للتسليم: '+(o.minutes_total!=null?esc(o.minutes_total)+" دقيقة":"—")+' · مع المندوب: '+(o.minutes_with_driver!=null?esc(o.minutes_with_driver)+" دقيقة":"—")+'</div>'):"";
+    const driver=o.driver_name?('<div style="margin-top:4px">المندوب: '+esc(o.driver_name)+(o.driver_phone?(' — '+esc(o.driver_phone)):'')+'</div>'):"";
+    return '<div class="card order" style="margin-top:8px">'+
+      '<h3>'+esc(o.code||"")+' <span class="badge s-'+esc(o.status)+'">'+esc(st(o.status))+'</span></h3>'+
+      '<div style="font-size:13px;color:#3c4a42">'+esc(o.area||"")+(o.service?(" — "+esc(o.service)):"")+(o.delivery_fee!=null?(" — توصيل "+esc(o.delivery_fee)+" ج.م"):"")+'</div>'+
+      (o.details?('<div style="font-size:13px;margin-top:4px">'+esc(o.details)+'</div>'):"")+
+      driver+mins+
+      '<div style="margin-top:8px;border-top:1px dashed #e3e8e4;padding-top:6px">'+steps(o)+'</div>'+
+      rate+
+      '</div>';
+  }).join("");
+  return '<div class="card" style="background:#f7faf8">'+
+    '<div style="font-weight:700;margin-bottom:6px">كشف حساب '+esc(s.name||"")+'</div>'+
+    '<div class="stat"><span>الموبايل</span><b>'+esc(s.phone||"")+'</b></div>'+
+    (joined?('<div class="stat"><span>انضم</span><b>'+esc(joined)+'</b></div>'):"")+
+    '<div class="stat"><span>الطلبات</span><b>'+esc(s.orders_total||0)+'</b></div>'+
+    '<div class="stat"><span>تم التسليم</span><b>'+esc(s.orders_delivered||0)+'</b></div>'+
+    '<div class="stat"><span>ملغي</span><b>'+esc(s.orders_cancelled||0)+'</b></div>'+
+    '<div class="stat"><span>إجمالي اللي دفعه</span><b>'+money(s.spent)+'</b></div>'+
+    (s.first_order?('<div class="stat"><span>أول طلب</span><b>'+esc(fmtDate(s.first_order))+'</b></div>'):"")+
+    (ban?('<div class="adminnote" style="background:#fdeaea;border-color:#f3c9c9;color:#a12020">'+esc(ban)+'</div>'):"")+
+    '<div style="font-weight:700;margin:12px 0 4px">الطلبات</div>'+
+    (orders||'<div class="hint">مفيش طلبات.</div>')+
+    '</div>';
+}
 async function renderCustomers(){
   const box=$("customersList");
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
     const cs=await srpc("staff_list",{p_role:"customer"})||[];
+    CUSTOMERS=cs;
     box.innerHTML=cs.length?cs.map(p=>`<div class="card person">
       <h3>${esc(p.name||"")}</h3>
       <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}</p>
@@ -1534,6 +1595,8 @@ async function renderCustomers(){
         <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
         ${deleteUserBtn(p)}
       </div>
+      <div class="row" style="margin-top:8px"><button type="button" onclick="openCustomerStatement('${p.id}')">كشف الحساب</button></div>
+      <div id="cst-${p.id}"></div>
       ${banBlock(p)}
       <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
     </div>`).join(""):'<p class="hint">مفيش عملاء لسه.</p>';
