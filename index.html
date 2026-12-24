@@ -1710,8 +1710,10 @@ $("saveLateBtn").onclick=async()=>{
   if(!v||v<1||v>600){m.className="msg err";m.textContent="اكتب رقم دقايق بين 1 و 600.";return;}
   $("saveLateBtn").disabled=true;
   try{
-    await rpc("owner_set_setting",{p_pin:pin,p_key:"late_minutes",p_value:String(Math.round(v))});
-    m.className="msg ok";m.textContent="اتحفظ.";
+    const r=await srpc("owner_set_late_minutes",{p_minutes:Math.round(v)});
+    const saved=(r&&r.late_minutes)||Math.round(v);
+    if($("lateMins"))$("lateMins").value=saved;
+    m.className="msg ok";m.textContent="اتحفظ — "+saved+" دقيقة.";
   }catch(e){m.className="msg err";m.textContent="مش قادر أحفظ، جرب تاني.";}
   $("saveLateBtn").disabled=false;
 };
