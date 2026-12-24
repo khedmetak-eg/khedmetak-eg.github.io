@@ -118,6 +118,7 @@ button.primary:disabled{opacity:.5}
 </section>
 
 <section id="viewDriver" style="display:none">
+  <div class="card" id="driverBanner" style="display:none;background:#eef7f1;border:1px solid #cfe9d9;color:#0f6b46;font-weight:700"></div>
   <div id="driverList"></div>
 </section>
 
@@ -235,7 +236,7 @@ const SB="https://kcflbapeptqeqfbpttcd.supabase.co";
 const KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtjZmxiYXBlcHRxZXFmYnB0dGNkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwODk0NDAsImV4cCI6MjExMzY2NTQ0MH0.la6JDBuX-08lwsGCtc367fWjDIWTE90iuFakmbNuu2A";
 const H={"apikey":KEY,"Authorization":"Bearer "+KEY,"Content-Type":"application/json"};
 const SKEY="kh_sess";
-let AREAS=[];
+let AREAS=[];let MINE=[];
 let SESS=null;
 let PROFILE=null;
 let SUPPORT_WHATSAPP="";
@@ -661,6 +662,53 @@ $("claimBtn").onclick=async()=>{
 };
 
 /* ---------- order ---------- */
+function areaIdByName(name){
+  const a=(AREAS||[]).find(function(x){return (x.name||"").trim()===(name||"").trim();});
+  return a?a.id:"";
+}
+function serviceIdByName(name){
+  const sel=$("service");
+  if(!sel)return "";
+  for(let i=0;i<sel.options.length;i++){
+    if((sel.options[i].textContent||"").trim()===(name||"").trim())return sel.options[i].value;
+  }
+  return "";
+}
+function reorderAt(i){
+  const o=(MINE||[])[i];
+  if(!o){toast("مش قادر أجيب الطلب.");return;}
+  if($("address"))$("address").value=o.address||"";
+  if($("details"))$("details").value=o.details||"";
+  if($("notes"))$("notes").value="";
+  const aid=areaIdByName(o.area);if(aid&&$("area")){$("area").value=aid;$("area").onchange();}
+  const sid=serviceIdByName(o.service);if(sid&&$("service"))$("service").value=sid;
+  if($("shopType")&&o.shop_type){$("shopType").value=o.shop_type;$("shopType").onchange({target:$("shopType")});}
+  if($("shopName")&&o.shop_name)$("shopName").value=o.shop_name;
+  showTab("order");
+  toast("اتملى الفورم من طلب "+(o.code||"")+" — راجعه ودوس أكد الطلب.");
+}
+function saveLastOrder(){
+  try{
+    localStorage.setItem("kh_last",JSON.stringify({
+      area:$("area")?$("area").value:"",
+      address:$("address")?$("address").value:"",
+      service:$("service")?$("service").value:"",
+      phone:$("phone")?$("phone").value:"",
+      name:$("name")?$("name").value:""
+    }));
+  }catch(e){}
+}
+function restoreLastOrder(){
+  try{
+    const l=JSON.parse(localStorage.getItem("kh_last")||"null");
+    if(!l)return;
+    if(l.area&&$("area")&&!$("area").value){$("area").value=l.area;try{$("area").onchange();}catch(e){}}
+    if(l.address&&$("address")&&!$("address").value)$("address").value=l.address;
+    if(l.service&&$("service")&&!$("service").value)$("service").value=l.service;
+    if(l.phone&&$("phone")&&!$("phone").value)$("phone").value=l.phone;
+    if(l.name&&$("name")&&!$("name").value)$("name").value=l.name;
+  }catch(e){}
+}
 $("submitBtn").onclick=async()=>{
   const m=$("msg");m.className="msg";
   if(isBlocked()){m.className="msg err";m.textContent=banText();return;}
@@ -671,6 +719,7 @@ $("submitBtn").onclick=async()=>{
   $("submitBtn").disabled=true;
   try{
     const code=await srpc("place_order",body);
+    saveLastOrder();
     m.className="msg ok";m.textContent="تم استلام طلبك — كود الطلب "+code;
     ["name","phone","landline","address","details","notes","shopName"].forEach(i=>$(i).value="");$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";
     const u=sessUser();if(u.name)$("name").value=u.name;if(u.phone)$("phone").value=u.phone;
@@ -699,7 +748,8 @@ async function renderMine(){
     const rows=await srpc("my_orders",{});
     if(!Array.isArray(rows))throw new Error("bad");
     if(!rows.length){list.innerHTML='<div class="card"><div class="hint">مفيش أوردرات لسه.</div></div>';return;}
-    list.innerHTML=rows.map(o=>{
+    MINE=rows;
+    list.innerHTML=rows.map((o,oi)=>{
       const area=o.area||o.area_name||"";
       const svc=o.service||o.service_name||"";
       const dname=o.driver_name||o.driver||"";
@@ -729,22 +779,108 @@ async function renderMine(){
         ${o.details?`<p>${esc(o.details)}</p>`:""}
         <p>توصيل ${esc(o.delivery_fee)} ج.م</p>
         ${driverBlock}
+        <div class="row" style="margin-top:8px"><button type="button" onclick="reorderAt(${oi})">اطلب تاني</button></div>
       </div>`;
     }).join("");
   }catch(e){
-    if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();return;}
+    if(String(e).indexOf("noauth")>-1){recheckRole();}
     list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
   }
 }
-async function renderDriverOrders(){
+function waStatusMsg(o){
+  const stt=o.status||"";const c=o.code||"";
+  if(stt==="new")return "طلبك "+c+" اتسجل وبيتدور على مندوب دلوقتي.";
+  if(stt==="accepted")return "طلبك "+c+" اتحول للمندوب وهيبدأ التنفيذ.";
+  if(stt==="assigned")return "طلبك "+c+" اتعيّن لمندوب وهيبدأ قريب.";
+  if(stt==="delivering")return "المندوب في الطريق ليك بطلبك "+c+".";
+  if(stt==="delivered")return "طلبك "+c+" اتسلّم. شكراً ليك.";
+  if(stt==="held")return "طلبك "+c+" معلّق مؤقتاً وهنرجعلك.";
+  if(stt==="rejected")return "طلبك "+c+" مرفوض. كلّمنا لو محتاج توضيح.";
+  return "بخصوص طلبك "+c+" من خدمتك.";
+}
+function waLink(phone,msg){return "https://wa.me/"+custNum(phone)+"?text="+encodeURIComponent(msg);}
+const waStyle="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none";
+
+let SEEN_IDS=null,AC=null;
+function beep(){
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==="suspended")AC.resume();
+    const t0=AC.currentTime;
+    [880,1180].forEach(function(f,i){
+      const o=AC.createOscillator(),g=AC.createGain();
+      o.type="sine";o.frequency.value=f;o.connect(g);g.connect(AC.destination);
+      g.gain.setValueAtTime(0.0001,t0+i*0.22);
+      g.gain.exponentialRampToValueAtTime(0.25,t0+i*0.22+0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001,t0+i*0.22+0.2);
+      o.start(t0+i*0.22);o.stop(t0+i*0.22+0.22);
+    });
+  }catch(e){}
+}
+function vibrate(){try{if(navigator.vibrate)navigator.vibrate([220,110,220]);}catch(e){}}
+function showDriverBanner(n){
+  const b=$("driverBanner");if(!b)return;
+  b.style.display="block";
+  b.textContent="وصل طلب جديد"+(n>1?" ("+n+" طلبات)":"")+" — افتح الطلبات.";
+  clearTimeout(b._t);b._t=setTimeout(function(){b.style.display="none";},9000);
+}
+async function renderDriverOrders(quiet){
   const box=$("driverList");
   if(!box)return;
-  box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
-  try{
-    const rows=await srpc("staff_orders",{});
-    box.innerHTML=rows.length?rows.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>';
-  }catch(e){box.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';}
+  if(!quiet)box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
+  let rows;
+  try{rows=await srpc("staff_orders",{});}
+  catch(e){
+    if(!quiet)box.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
+    return;
+  }
+  const ids=rows.map(function(r){return String(r.id);});
+  if(SEEN_IDS){
+    const fresh=ids.filter(function(i){return SEEN_IDS.indexOf(i)<0;});
+    if(fresh.length){beep();vibrate();showDriverBanner(fresh.length);}
+  }
+  SEEN_IDS=ids;
+  box.innerHTML=driverSummaryCard(rows)+(rows.length?rows.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
 }
+function cairoDay(v){
+  try{return new Date(v).toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});}catch(e){return "";}
+}
+function driverSummaryCard(rows){
+  const today=cairoDay(new Date());
+  const month=today.slice(0,7);
+  const commission=Number((PROFILE&&PROFILE.commission)||0);
+  let dToday=0,dMonth=0,cashToday=0;
+  rows.forEach(function(o){
+    if(o.status!=="delivered")return;
+    const d=cairoDay(o.created_at);
+    if(d===today)dToday++;
+    if(d.slice(0,7)===month)dMonth++;
+    if(d===today)cashToday+=Number(o.cash_collected||0);
+  });
+  const earnToday=dToday*commission, earnMonth=dMonth*commission;
+  return `<div class="card">
+    <div style="font-weight:700;margin-bottom:6px">ملخص النهارده</div>
+    <div class="stat"><span>توصيلات النهارده</span><b>${dToday}</b></div>
+    <div class="stat"><span>عمولتك النهارده (${commission} ج.م لكل توصيل)</span><b>${earnToday} ج.م</b></div>
+    <div class="stat"><span>توصيلات الشهر</span><b>${dMonth}</b></div>
+    <div class="stat"><span>عمولتك في الشهر</span><b>${earnMonth} ج.م</b></div>
+    <div class="stat"><span>الكاش اللي معاك النهارده</span><b>${cashToday} ج.م</b></div>
+    <div class="row" style="margin-top:8px"><button type="button" onclick="copyDaySummary()">نسخ ملخص اليوم</button></div>
+  </div>`;
+}
+function copyDaySummary(){
+  const box=$("driverList");
+  if(!box)return;
+  const txt=Array.prototype.slice.call(box.querySelectorAll(".stat")).map(function(el){return (el.querySelector("span")||{}).textContent+": "+(el.querySelector("b")||{}).textContent;}).join("\n");
+  copyText(txt,"ملخص اليوم");
+}
+async function pollDriver(){
+  if(!(SESS&&SESS.access_token))return;
+  if(curRole()!=="employee")return;
+  if(document.visibilityState!=="visible")return;
+  try{await renderDriverOrders(true);}catch(e){}
+}
+
 function empCard(o){
   const cash=`<div class="inline" style="margin-top:8px"><input id="cash-${o.id}" inputmode="decimal" placeholder="الكاش اللي خدته"><button class="primary" onclick="empSet(${o.id},'delivered')">تم التسليم</button></div>`;
   return `<div class="card order">
@@ -760,8 +896,9 @@ function empCard(o){
       if(!ph)return "";
       const txt=encodeURIComponent("السلام عليكم، أنا مندوب خدمتك بخصوص طلبك "+(o.code||""));
       return `<div class="row">
-        <a href="https://wa.me/${ph}?text=${txt}" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">واتساب العميل</a>
+        <a href="https://wa.me/${ph}?text=${txt}" style="${waStyle}">واتساب العميل</a>
         <button type="button" onclick="copyNum('${esc(String(o.phone||""))}','العميل')" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">نسخ رقم العميل</button>
+        <a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a>
       </div>`;
     })()}
     ${o.staff_note?`<div class="adminnote">رسالة من الإدارة: ${esc(o.staff_note)}</div>`:""}
@@ -794,6 +931,23 @@ function toast(t){
   if(!d){d=document.createElement("div");d.id="toastBox";d.style.cssText="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#12221a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;max-width:90%";document.body.appendChild(d);}
   d.textContent=t;d.style.display="block";
   clearTimeout(d._t);d._t=setTimeout(()=>{d.style.display="none";},2600);
+}
+async function copyText(txt,label){
+  const t=String(txt||"");
+  if(!t){toast("مفيش حاجة أنسخها.");return;}
+  let ok=false;
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t);ok=true;}}catch(e){ok=false;}
+  if(!ok){
+    try{
+      const ta=document.createElement("textarea");
+      ta.value=t;ta.setAttribute("readonly","");
+      ta.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;";
+      document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,t.length);
+      ok=document.execCommand("copy");document.body.removeChild(ta);
+    }catch(e2){ok=false;}
+  }
+  if(ok)toast("اتنسخ "+label+".");
+  else toast("مش قادر أنسخ، النص هو: "+t);
 }
 async function copyNum(num,who){
   const txt=String(num||"").trim();
@@ -846,6 +1000,7 @@ function staffCard(o){
     ${o.notes?`<p class="hint">ملاحظات: ${esc(o.notes)}</p>`:""}
     <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}</p>
     ${o.staff_note?`<div class="adminnote">رسالة للمندوب: ${esc(o.staff_note)}</div>`:""}
+    <div class="row" style="margin-top:8px"><a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a></div>
     <div class="inline" style="margin-top:8px">
       <select id="asg-${o.id}"><option value="">تعيين لمندوب</option>${opts}</select>
       <button class="primary" onclick="assignOrder(${o.id})">تعيين</button>
@@ -1300,8 +1455,9 @@ $("subSetBtn").onclick=()=>showSub("settings");
   loadSess();
   setAuthMode("login");
   loadSupport();
-  loadAreas();
-  loadServices();
+  await loadAreas();
+  await loadServices();
+  restoreLastOrder();
   if(SESS&&SESS.access_token){
     const tok=await ensureToken();
     if(tok)await refreshMe();
@@ -1311,6 +1467,7 @@ $("subSetBtn").onclick=()=>showSub("settings");
   window.addEventListener("focus",()=>{recheckRole();});
   window.addEventListener("hashchange",()=>{applyRole();});
   setInterval(()=>{if(document.visibilityState==="visible")recheckRole();},60000);
+  setInterval(pollDriver,20000);
 })();
 </script>
 <script>try{AREAS=[{"id": 4, "name": "ميت الكرماء", "fee": 20}];$("areaList").innerHTML=AREAS.map(a=>`<span class="area-chip">${a.name} — <b>${a.fee} ج.م</b></span>`).join(" ");$("area").innerHTML='<option value="">اختار المنطقة</option>'+AREAS.map(a=>`<option value="${a.id}">${a.name}</option>`).join("");$("service").innerHTML='<option value="">اختار الخدمة</option>'+[{"id": 1, "name": "سوبر ماركت وبقالة"}, {"id": 2, "name": "تسوق من السوق"}, {"id": 3, "name": "خضار وفاكهة"}, {"id": 4, "name": "طلبات عاجلة"}, {"id": 5, "name": "مطاعم وأكل بيتي"}, {"id": 6, "name": "مشاوير منزلية"}, {"id": 7, "name": "طلبات تسوق أخرى"}, {"id": 8, "name": "صيدليات"}, {"id": 9, "name": "محلات مكسرات وتسالي"}].map(x=>`<option value="${x.id}">${x.name}</option>`).join("");}catch(e){}</script>
