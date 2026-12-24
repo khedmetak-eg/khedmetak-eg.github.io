@@ -812,9 +812,9 @@ function canCancelNow(o){
   return cancelLeft(o)>0;
 }
 function cancelBlock(o){
-  if(!canCancelNow(o))return "";
+  if(["new","assigned","accepted"].indexOf(o.status)<0)return "";
   const left=cancelLeft(o);
-  if(left<=0)return '<div class="hint" style="margin-top:8px">خلص وقت الإلغاء</div>';
+  if(o.can_cancel===false||left<=0)return '<div class="hint" style="margin-top:8px">خلص وقت الإلغاء</div>';
   return '<div class="row" style="margin-top:8px" data-cancel-until="'+esc(o.cancel_until||"")+'">'+
     '<button type="button" onclick="cancelOrder('+o.id+')">إلغاء الطلب <span class="cd">('+left+')</span></button></div>';
 }
