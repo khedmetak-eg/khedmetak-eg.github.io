@@ -39,6 +39,8 @@ button.primary:disabled{opacity:.5}
 .s-delivered{background:#e8eef4;color:#33506b}.s-rejected{background:#fdeaea;color:#a12020}
 .s-held{background:#fdf0e3;color:#8a5a12}.s-assigned{background:#eaf0fd;color:#2a4a8a}
 .s-delivering{background:#f3e8fd;color:#5c2a8a}.s-cancelled{background:#eef0ef;color:#5a625d}
+.khspin{width:14px;height:14px;border:2px solid #cfe9d9;border-top-color:#0f7b4f;border-radius:50%;display:inline-block;animation:khspin .8s linear infinite;vertical-align:middle}
+@keyframes khspin{to{transform:rotate(360deg)}}
 @keyframes khflash{0%{background:#fff8d6;border-color:#e8d98a}70%{background:#fff8d6;border-color:#e8d98a}100%{background:#fff;border-color:#e3e8e4}}
 .khflash{animation:khflash 1.8s ease-out 1}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -99,8 +101,17 @@ button.primary:disabled{opacity:.5}
       <label>المنطقة</label><select id="area"><option value="">اختار المنطقة</option></select>
       <div class="fee" id="feeBox"></div>
       <label>العنوان بالتفصيل</label><textarea id="address" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea>
-      <div class="row" style="margin-top:6px"><button type="button" id="locBtn" onclick="pickLocation()">حدد موقعي</button></div>
+      <div class="row" style="margin-top:6px">
+        <button type="button" id="locBtn" onclick="pickLocation()">حدد موقعي</button>
+        <a href="https://maps.google.com/" style="${waStyle}">افتح جوجل مابس</a>
+      </div>
       <div id="locBox" style="display:none;margin-top:6px;font-size:13px;color:#3c4a42"></div>
+      <label style="margin-top:8px">أو الصق لينك المكان من جوجل مابس</label>
+      <div class="inline">
+        <input id="mapLink" placeholder="https://maps.google.com/...">
+        <button type="button" onclick="useMapLink()">استخدم اللينك</button>
+      </div>
+      <div class="hint">لو اللينك قصير (maps.app.goo.gl) مش هينفع. دوس مطوّل على المكان في جوجل مابس وانسخ الإحداثيات زي 31.0409, 31.3785، أو انسخ لينك فيه @الأرقام.</div>
       <label>نوع الخدمة</label><select id="service"><option value="">اختار الخدمة</option></select>
       <label>من محل معين ولا أي محل؟</label>
       <select id="shopType"><option value="any">أي محل</option><option value="specific">محل معين</option></select>
@@ -693,24 +704,72 @@ function serviceIdByName(name){
   }
   return "";
 }
-let PICK=null;
+let PICK=null,PICK_SEQ=0;
+function geoErrText(e){
+  const c=e&&e.code;
+  if(c===1)return "الموقع مرفوض للصفحة دي، افتح إذن الموقع من إعدادات كروم.";
+  if(c===2)return "الموقع (GPS) مقفول من الموبايل، افتحه وجرب تاني.";
+  if(c===3)return "خد وقت، جرب تاني.";
+  return "مش قادر أجيب موقعك، جرب تاني أو استخدم لينك جوجل مابس تحت.";
+}
+function showPick(){
+  const box=$("locBox");
+  if(!box||!PICK)return;
+  box.style.display="block";
+  box.innerHTML='<div style="color:#0f6b46;font-weight:700">تم تحديد موقعك ✓</div><div style="font-size:12px;color:#5a6b60">'+PICK.lat.toFixed(5)+', '+PICK.lng.toFixed(5)+'</div><div class="row" style="margin-top:6px"><a href="https://maps.google.com/?q='+PICK.lat+','+PICK.lng+'" style="'+waStyle+'">شوف على الخريطة</a><button type="button" onclick="clearPick()">مسح</button></div>';
+}
 function pickLocation(){
   const box=$("locBox");
   if(!box)return;
-  if(!navigator.geolocation){box.style.display="block";box.textContent="الجهاز مش بيدعم تحديد الموقع، اكتب العنوان بالتفصيل.";return;}
-  box.style.display="block";box.textContent="بحدد موقعك...";
+  if(!navigator.geolocation){box.style.display="block";box.textContent="المتصفح ده مش بيدعم تحديد الموقع، استخدم لينك جوجل مابس تحت.";return;}
+  const seq=++PICK_SEQ;
+  box.style.display="block";
+  box.innerHTML='<div class="row" style="align-items:center;gap:8px"><span class="khspin"></span><span>بندور على موقعك…</span><button type="button" onclick="cancelPick()">إلغاء</button></div>';
   navigator.geolocation.getCurrentPosition(function(pos){
+    if(seq!==PICK_SEQ)return;
     PICK={lat:pos.coords.latitude,lng:pos.coords.longitude};
-    box.innerHTML='<div style="color:#0f6b46;font-weight:700">تم تحديد موقعك ✓</div><div style="font-size:12px;color:#5a6b60">'+PICK.lat.toFixed(5)+', '+PICK.lng.toFixed(5)+'</div><div class="row" style="margin-top:6px"><a href="https://maps.google.com/?q='+PICK.lat+','+PICK.lng+'" style="'+waStyle+'">شوف على الخريطة</a><button type="button" onclick="clearPick()">مسح</button></div>';
-  },function(){
+    showPick();
+  },function(err){
+    if(seq!==PICK_SEQ)return;
     box.style.display="block";
-    box.textContent="مش قادر أجيب موقعك. اتأكد إن التطبيق مسموح له يستخدم الموقع، أو اكتب العنوان بالتفصيل.";
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+    box.textContent=geoErrText(err);
+  },{enableHighAccuracy:true,timeout:25000,maximumAge:60000});
 }
-function clearPick(){
-  PICK=null;
+function cancelPick(){
+  PICK_SEQ++;
   const box=$("locBox");
   if(box){box.style.display="none";box.innerHTML="";}
+  toast("اتلغى تحديد الموقع.");
+}
+function parseCoords(txt){
+  const s=String(txt||"");
+  let m=s.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  if(m)return {lat:parseFloat(m[1]),lng:parseFloat(m[2])};
+  m=s.match(/[?&](?:q|ll|query|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  if(m)return {lat:parseFloat(m[1]),lng:parseFloat(m[2])};
+  m=s.match(/\/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if(m)return {lat:parseFloat(m[1]),lng:parseFloat(m[2])};
+  m=s.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m)return {lat:parseFloat(m[1]),lng:parseFloat(m[2])};
+  return null;
+}
+function useMapLink(){
+  const el=$("mapLink");
+  const v=el?el.value.trim():"";
+  const box=$("locBox");
+  if(!v){toast("الصق لينك المكان الأول.");return;}
+  const c=parseCoords(v);
+  if(!c){if(box){box.style.display="block";box.textContent="اللينك مش فيه إحداثيات. افتح المكان في جوجل مابس، دوس مشاركة وانسخ اللينك.";}return;}
+  PICK={lat:c.lat,lng:c.lng};
+  showPick();
+  toast("اتحدد الموقع من اللينك.");
+}
+function clearPick(){
+  PICK=null;PICK_SEQ++;
+  const box=$("locBox");
+  if(box){box.style.display="none";box.innerHTML="";}
+  const ml=$("mapLink");
+  if(ml)ml.value="";
 }
 function mapsLink(o){
   if(o.lat==null||o.lng==null)return "";
