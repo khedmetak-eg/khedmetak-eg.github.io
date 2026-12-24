@@ -235,6 +235,9 @@ button.primary:disabled{opacity:.5}
         <label>رقم واتساب الدعم</label>
         <div class="inline"><input id="supPhone" inputmode="tel" placeholder="201094655328"><button class="primary" id="saveSupBtn">حفظ</button></div>
         <div class="hint">بالكود الدولي بدون +. لو سيبته فاضي، لينك "نسيت الباسورد؟" في صفحة الدخول بيختفي.</div>
+        <label style="margin-top:10px">دقايق التأخير للمندوب</label>
+        <div class="inline"><input id="lateMins" inputmode="numeric" placeholder="45"><button class="primary" id="saveLateBtn">حفظ</button></div>
+        <div class="hint">أي توصيل أطول من الرقم ده بيتحسب متأخر في ملف المندوب.</div>
         <div class="msg" id="setMsg"></div>
       </div>
       <div class="card">
@@ -857,11 +860,19 @@ async function cancelOrder(id){
     else toast("مش قادر ألغي الطلب، جرب تاني.");
   }
 }
-async function rateOrder(id,n){
-  try{await srpc("rate_order",{p_id:id,p_stars:n});toast("شكراً لتقييمك.");renderMine();}
-  catch(e){
+async function rateOrder(id,n,comment){
+  try{
+    await srpc("rate_order",{p_id:id,p_stars:n,p_comment:(comment&&comment.trim())?comment.trim():null});
+    toast("شكراً لتقييمك.");
+    renderMine(true);
+  }catch(e){
     const t=String(e);
-    if(t.indexOf("bad_stars")>-1)toast("التقييم من 1 لـ 5 نجوم.");
+    if(t.indexOf("comment_required")>-1){
+      toast("اكتب سبب التقييم الأول.");
+      const box=$("ratebox-"+id);
+      if(box&&!box.innerHTML)box.innerHTML='<div class="inline" style="margin-top:6px"><input id="rc-'+id+'" placeholder="اكتب سبب التقييم"><button type="button" onclick="sendRating('+id+','+n+')">أرسل التقييم</button></div>';
+    }
+    else if(t.indexOf("bad_stars")>-1)toast("التقييم من 1 لـ 5 نجوم.");
     else if(t.indexOf("not_allowed")>-1)toast("التقييم متاح بعد التسليم بس.");
     else toast("مش قادر أسجل التقييم، جرب تاني.");
   }
@@ -869,8 +880,23 @@ async function rateOrder(id,n){
 function starsRow(o){
   const mine=Number(o.my_stars||0);
   let b="";
-  for(let i=1;i<=5;i++)b+='<button type="button" onclick="rateOrder('+o.id+','+i+')" style="background:none;border:none;font-size:24px;line-height:1;color:'+(i<=mine?"#e0a800":"#c9d2cc")+';padding:0 2px">★</button>';
-  return '<div style="margin-top:8px"><div class="hint">'+(mine?"تقييمك للمندوب: "+mine+" من 5":"قيّم المندوب بعد التسليم")+'</div><div>'+b+'</div></div>';
+  for(let i=1;i<=5;i++)b+='<button type="button" onclick="pickStar('+o.id+','+i+')" style="background:none;border:none;font-size:24px;line-height:1;color:'+(i<=mine?"#e0a800":"#c9d2cc")+';padding:0 2px">★</button>';
+  return '<div style="margin-top:8px"><div class="hint">'+(mine?"تقييمك للمندوب: "+mine+" من 5":"قيّم المندوب بعد التسليم")+'</div><div>'+b+'</div><div id="ratebox-'+o.id+'"></div></div>';
+}
+function pickStar(id,n){
+  const box=$("ratebox-"+id);
+  if(n>=4){
+    if(box)box.innerHTML='';
+    rateOrder(id,n,"");
+    return;
+  }
+  if(box)box.innerHTML='<div class="inline" style="margin-top:6px"><input id="rc-'+id+'" placeholder="اكتب سبب التقييم"><button type="button" onclick="sendRating('+id+','+n+')">أرسل التقييم</button></div>';
+}
+function sendRating(id,n){
+  const el=$("rc-"+id);
+  const v=el?el.value.trim():"";
+  if(!v){toast("اكتب سبب التقييم الأول.");return;}
+  rateOrder(id,n,v);
 }
 function reorderAt(i){
   const o=(MINE||[])[i];
@@ -1378,6 +1404,42 @@ async function staffSet(id,status){
 $("statusFilter").onchange=e=>{FILTER=e.target.value;renderStaffOrders();};
 
 /* ---------- staff: people ---------- */
+async function openDriverProfile(id){
+  const box=$("prof-"+id);
+  if(!box)return;
+  if(box.innerHTML&&box.getAttribute("data-open")==="1"){box.innerHTML="";box.setAttribute("data-open","0");return;}
+  box.setAttribute("data-open","1");
+  box.innerHTML='<div class="hint">جاري التحميل...</div>';
+  try{
+    const p=await srpc("driver_profile",{p_id:id});
+    box.innerHTML=driverProfileHtml(p);
+  }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب ملف المندوب.</div>';}
+}
+function driverProfileHtml(p){
+  const n=Number(p.ratings_count||0);
+  const avg=n?Number(p.avg_stars||0).toFixed(1):"—";
+  const slowLimit=Number(p.late_minutes_setting||45);
+  const slowCount=Number(p.slow_count||0);
+  const slow=(p.slow_orders||[]).map(function(o){
+    const mins=Number(o.minutes||0);
+    const stars=o.stars?('<div>'+("★".repeat(Number(o.stars)))+' ('+esc(o.stars)+'/5)</div>'):'';
+    const cm=o.comment?('<div style="margin-top:4px">«'+esc(o.comment)+'»</div>'):'';
+    return '<div class="adminnote" style="background:#fdeaea;border-color:#f3c9c9;color:#a12020;margin-top:6px">'+
+      '<div style="font-weight:700">'+esc(o.code||"")+' — '+esc(o.customer_name||"")+'</div>'+
+      '<div>'+esc(fmtDate(o.created_at))+' · <b>'+mins+' دقيقة</b></div>'+stars+cm+'</div>';
+  }).join("");
+  const avgMin=(p.avg_minutes==null)?"—":(Number(p.avg_minutes).toFixed(0)+" دقيقة");
+  return '<div class="card" style="background:#f7faf8">'+
+    '<div style="font-weight:700;margin-bottom:6px">ملف '+esc(p.name||"")+'</div>'+
+    '<div class="stat"><span>تقييم العملاء</span><b>'+(n?("★ "+avg+" ("+n+" تقييم)"):"لسه مفيش تقييم")+'</b></div>'+
+    '<div class="stat"><span>متوسط وقت التوصيل</span><b>'+avgMin+'</b></div>'+
+    '<div class="stat"><span>تم التسليم</span><b>'+esc(p.delivered||0)+'</b></div>'+
+    '<div class="stat"><span>عمولته</span><b>'+esc(p.commission||0)+' ج.م لكل توصيل</b></div>'+
+    '<div style="font-weight:700;margin:12px 0 4px">متأخر</div>'+
+    '<div class="stat" style="background:#fdeaea;border-color:#f3c9c9"><span style="color:#a12020">'+slowCount+' توصيل أطول من '+slowLimit+' دقيقة</span></div>'+
+    (slow||'<div class="hint">مفيش توصيلات متأخرة.</div>')+
+    '</div>';
+}
 function personCard(p,kind){
   const roleSel=`<select id="role-${p.id}">
       <option value="employee"${p.role==="employee"?" selected":""}>مندوب</option>
@@ -1389,6 +1451,7 @@ function personCard(p,kind){
     <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${kind==="employee"?' <span class="badge" style="background:'+(p.available===false?"#eef0ef":"#e6f6ee")+';color:'+(p.available===false?"#5a625d":"#0f6b46")+'">'+(p.available===false?"مغلق":"متاح")+'</span>':""}</p>
     <p>انضم ${esc(fmtDate(p.created_at))} — أوردرات مسلّمة ${esc(p.deliveries||0)} — توصيل ${esc(p.fees_delivered||0)} ج.م</p>
     <div class="inline" style="margin-top:8px">${roleSel}<button class="primary" onclick="setRole('${p.id}')">تحديث الدور</button></div>
+    ${kind==="employee"?`<div class="row" style="margin-top:8px"><button type="button" onclick="openDriverProfile('${p.id}')">ملف المندوب</button></div><div id="prof-${p.id}"></div>`:""}
     <div class="inline" style="margin-top:8px">
       <input id="comm-${p.id}" inputmode="decimal" value="${esc(p.commission||0)}" placeholder="العمولة">
       <button class="primary" onclick="setComm('${p.id}')">حفظ العمولة</button>
@@ -1575,7 +1638,11 @@ async function loadSettings(){
   const pin=getPin();
   $("pinUnlock").style.display=pin?"none":"block";
   if(!pin){$("supPhone").value="";return;}
-  try{const j=await rpc("owner_settings",{p_pin:pin});$("supPhone").value=(j&&j.support_whatsapp)||"";}catch(e){}
+  try{
+    const j=await rpc("owner_settings",{p_pin:pin});
+    $("supPhone").value=(j&&j.support_whatsapp)||"";
+    if($("lateMins"))$("lateMins").value=(j&&j.late_minutes)||45;
+  }catch(e){}
   await loadAreas();
 }
 $("saveSupBtn").onclick=async()=>{
@@ -1591,6 +1658,19 @@ $("saveSupBtn").onclick=async()=>{
     await loadSupport();
   }catch(e){m.className="msg err";m.textContent="مش قادر أحفظ، جرب تاني.";}
   $("saveSupBtn").disabled=false;
+};
+$("saveLateBtn").onclick=async()=>{
+  const m=$("setMsg");m.className="msg";
+  const pin=getPin();
+  if(!pin){m.className="msg err";m.textContent="اكتب كلمة سر المالك الأول.";return;}
+  const v=Number($("lateMins").value);
+  if(!v||v<1||v>600){m.className="msg err";m.textContent="اكتب رقم دقايق بين 1 و 600.";return;}
+  $("saveLateBtn").disabled=true;
+  try{
+    await rpc("owner_set_setting",{p_pin:pin,p_key:"late_minutes",p_value:String(Math.round(v))});
+    m.className="msg ok";m.textContent="اتحفظ.";
+  }catch(e){m.className="msg err";m.textContent="مش قادر أحفظ، جرب تاني.";}
+  $("saveLateBtn").disabled=false;
 };
 $("setPinBtn").onclick=async()=>{
   const m=$("setPinMsg");m.className="msg";
