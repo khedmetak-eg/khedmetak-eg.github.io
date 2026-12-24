@@ -1811,7 +1811,7 @@ async function renderOwners(){
   box.innerHTML='<div class="card"><div style="font-weight:700;margin-bottom:8px">الملاك ('+list.length+')</div>'+
     list.map(function(p){
       return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
-        '<h3>'+esc(p.name||"")+(p.is_primary?' <span class="badge" style="background:#e6f6ee;color:#0f6b46">المالك الأول</span>':' <span class="badge" style="background:#eef3f0;color:#3c4a42">ملك ثاني</span>')+'</h3>'+
+        '<h3>'+esc(p.name||"")+(p.is_primary?' <span class="badge" style="background:#e6f6ee;color:#0f6b46">مالك أول</span>':' <span class="badge" style="background:#eef3f0;color:#3c4a42">مالك ثاني</span>')+'</h3>'+
         '<p>'+esc(p.phone||"")+(p.public_id?' · رقم الحساب: '+esc(p.public_id):"")+'</p>'+
         (!p.is_primary?'<div class="row" style="margin-top:6px"><button type="button" onclick="demoteOwner(\''+esc(p.id)+'\',\''+esc(p.name||"")+'\')">تخفيض لأدمن</button></div>':'')+
       '</div>';
@@ -2022,10 +2022,11 @@ function isServiceProfile(p){return !!(p&&isServiceId(p.id));}
 function ownerSelfCard(){
   const p=PROFILE||{},u=sessUser();
   const name=p.name||u.name||"",phone=p.phone||u.phone||"";
+  const badge=CAP.primary?"مالك أول":"مالك ثاني";
   return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
-    '<h3>'+esc(name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">حسابك الأساسي</span></h3>'+
+    '<h3>'+esc(name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">'+badge+'</span></h3>'+
     '<p>'+esc(phone||"")+'</p>'+
-    '<div class="hint" style="margin-top:6px">ده حسابك الأساسي — مفيش عليه أي إجراءات، ومش بيظهر لأي أدمن تاني.</div>'+
+    '<div class="hint" style="margin-top:6px">ده حسابك — مفيش عليه أي إجراءات، ومش بيظهر لأي أدمن تاني.</div>'+
   '</div>';
 }
 function personCard(p,kind){
@@ -2038,7 +2039,7 @@ function personCard(p,kind){
   }
   if(isOwnerProfile(p)){
     return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
-      '<h3>'+esc(p.name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">حسابك الأساسي</span></h3>'+
+      '<h3>'+esc(p.name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">مالك</span></h3>'+
       '<p>'+esc(p.phone||"")+'</p>'+
       '<div class="hint" style="margin-top:6px">مفيش أي إجراءات على الحساب ده.</div>'+
     '</div>';
@@ -2199,7 +2200,7 @@ function pidOf(id){return PIDMAP[id]||"";}
 async function transferOwnership(id,name){
   if(!CAP.primary){toast("نقل الملكية للمالك الأول بس.");return;}
   const warn="⚠️ تحذير: نقل الملكية مش سهل الرجوع فيه.\n\n"+
-    "الحساب ده هيبقى المالك الكامل للموقع (يشوف ويعدّل كل حاجة)، وحسابك انت هيبقى أدمن عادي.\n\n"+
+    "الحساب ده هيبقى مالك أول للموقع (يشوف ويعدّل كل حاجة)، وحسابك انت هيبقى أدمن عادي.\n\n"+
     "للتأكيد اكتب رقم تليفون "+name+" أو رقم حسابه:";
   const typed=prompt(warn,"");
   if(typed===null)return;
@@ -2287,7 +2288,8 @@ function logLabel(a){
     account_ban:"حظر/فك حظر",order_created:"أوردر جديد",order_deleted:"أوردر اتمسح",order_assigned:"أوردر اتعيّن",
     cash_handed:"كاش اتسلّم",complaint:"شكوى",sign_in:"دخول",order_new:"أوردر جديد",order_accepted:"أوردر مقبول",
     order_assigned_s:"أوردر متعيّن",order_delivering:"قيد التوصيل",order_delivered:"تم التسليم",order_held:"أوردر معلّق",
-    order_rejected:"أوردر مرفوض",order_cancelled:"أوردر ملغي"};
+    order_rejected:"أوردر مرفوض",order_cancelled:"أوردر ملغي",
+    co_owner_added:"اترقّى لمالك ثاني",co_owner_demoted:"اتخفّض لأدمن",ownership_transferred:"نقل الملكية"};
   return m[a]||a;
 }
 async function promoteCoOwner(id,name){
