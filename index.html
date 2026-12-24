@@ -3296,7 +3296,8 @@ function siteIsOwner(){try{return typeof isOwnerNow==="function"&&isOwnerNow();}
 function paintSiteOpen(){
   var ov=document.getElementById("maintView");
   var owner=siteIsOwner();
-  var hide=!!(SITE_KNOWN&&!SITE_OPEN&&!owner&&!OWNER_PEEK);
+  var logged=false;try{logged=!!(typeof sessUser==="function"&&sessUser());}catch(e){logged=false;}
+  var hide=!!(SITE_KNOWN&&!SITE_OPEN&&!owner&&!(OWNER_PEEK&&!logged));
   if(ov){var d=hide?"flex":"none";if(ov.style.display!==d)ov.style.display=d;}
   var bn=document.getElementById("maintBanner");
   var showBn=!!(SITE_KNOWN&&!SITE_OPEN&&owner);
