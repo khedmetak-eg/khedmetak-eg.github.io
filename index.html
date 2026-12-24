@@ -667,7 +667,7 @@ async function renderMine(){
           ${dphone?`<div>${esc(dphone)}</div>`:""}
           ${dph?`<div class="row" style="margin-top:6px">
             <a href="https://wa.me/${dph}?text=${encodeURIComponent("السلام عليكم، أنا صاحب طلب "+(o.code||"")+" في خدمتك")}" target="_blank" rel="noopener" style="${linkStyle}">واتساب المندوب</a>
-            <a href="tel:${dph}" style="${linkStyle}">اتصال بالمندوب</a>
+            <button type="button" onclick="copyNum('${esc(String(dphone||""))}','المندوب')" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">نسخ رقم المندوب</button>
           </div>`:`<div style="margin-top:4px">رقم المندوب غير متاح، كلّم الدعم على واتساب.</div>`}
         </div>`;
       }else if(o.assigned_to){
@@ -715,7 +715,7 @@ function empCard(o){
       const txt=encodeURIComponent("السلام عليكم، أنا مندوب خدمتك بخصوص طلبك "+(o.code||""));
       return `<div class="row">
         <a href="https://wa.me/${ph}?text=${txt}" target="_blank" rel="noopener" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">واتساب العميل</a>
-        <a href="tel:${ph}" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">اتصال على العميل</a>
+        <button type="button" onclick="copyNum('${esc(String(o.phone||""))}','العميل')" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">نسخ رقم العميل</button>
       </div>`;
     })()}
     ${o.staff_note?`<div class="adminnote">رسالة من الإدارة: ${esc(o.staff_note)}</div>`:""}
@@ -748,6 +748,27 @@ function toast(t){
   if(!d){d=document.createElement("div");d.id="toastBox";d.style.cssText="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#12221a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;max-width:90%";document.body.appendChild(d);}
   d.textContent=t;d.style.display="block";
   clearTimeout(d._t);d._t=setTimeout(()=>{d.style.display="none";},2600);
+}
+async function copyNum(num,who){
+  const txt=String(num||"").trim();
+  if(!txt){toast("مفيش رقم.");return;}
+  let ok=false;
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(txt);ok=true;}
+  }catch(e){ok=false;}
+  if(!ok){
+    try{
+      const ta=document.createElement("textarea");
+      ta.value=txt;ta.setAttribute("readonly","");
+      ta.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;";
+      document.body.appendChild(ta);
+      ta.select();ta.setSelectionRange(0,txt.length);
+      ok=document.execCommand("copy");
+      document.body.removeChild(ta);
+    }catch(e2){ok=false;}
+  }
+  if(ok)toast("اتنسخ رقم "+who+".");
+  else toast("مش قادر أنسخ الرقم — الرقم هو: "+txt);
 }
 async function loadEmployees(){
   try{EMPLOYEES=await srpc("staff_list",{p_role:"employee"})||[];}catch(e){EMPLOYEES=[];}
