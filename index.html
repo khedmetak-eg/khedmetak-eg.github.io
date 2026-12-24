@@ -1565,16 +1565,18 @@ async function addCoupon(){
   $("coupAddBtn").disabled=false;
 }
 /* ---------- شات العميل والمندوب ---------- */
-let CHAT={code:null,timer:null,last:0};
-function openChat(code){
-  CHAT.code=code;CHAT.last=0;
+let CHAT={code:null,timer:null,last:0,seen:{},busy:false,ro:false};
+function openChat(code,readOnly){
+  CHAT.code=code;CHAT.last=0;CHAT.seen={};CHAT.busy=false;CHAT.ro=!!readOnly;
   const m=$("chatModal");if(!m)return;
-  $("chatCard").innerHTML='<div class="invHead"><b>شات الطلب '+esc(code)+'</b><button type="button" onclick="closeChat()">×</button></div>'+
+  $("chatCard").innerHTML='<div class="invHead"><b>شات الطلب '+esc(code)+(CHAT.ro?' <span style="font-size:12px;color:#6a776f;font-weight:400">(قراءة فقط)</span>':'')+'</b><button type="button" onclick="closeChat()">×</button></div>'+
     '<div id="chatList" style="max-height:320px;overflow:auto;margin-top:8px"></div>'+
-    '<div class="inline" style="margin-top:8px"><input id="chatInput" placeholder="اكتب رسالة" maxlength="500"><button class="primary" id="chatSend" style="max-width:110px">إرسال</button></div>'+
+    (CHAT.ro?'':'<div class="inline" style="margin-top:8px"><input id="chatInput" placeholder="اكتب رسالة" maxlength="500"><button class="primary" id="chatSend" style="max-width:110px">إرسال</button></div>')+
     '<div class="hint" id="chatMsg"></div>';
-  $("chatSend").onclick=sendChat;
-  $("chatInput").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();sendChat();}};
+  if(!CHAT.ro){
+    $("chatSend").onclick=sendChat;
+    $("chatInput").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();sendChat();}};
+  }
   m.classList.add("open");
   loadChat(true);
   if(CHAT.timer)clearInterval(CHAT.timer);
@@ -1582,7 +1584,7 @@ function openChat(code){
 }
 function closeChat(){
   if(CHAT.timer){clearInterval(CHAT.timer);CHAT.timer=null;}
-  CHAT.code=null;CHAT.last=0;
+  CHAT.code=null;CHAT.last=0;CHAT.seen={};
   const m=$("chatModal");if(m)m.classList.remove("open");
 }
 function chatBubble(r){
@@ -1598,23 +1600,31 @@ function chatBubble(r){
   return d;
 }
 async function loadChat(first){
-  if(!CHAT.code)return;
+  if(!CHAT.code||CHAT.busy)return;
+  CHAT.busy=true;
   try{
     const rows=await srpc("order_messages",{p_code:CHAT.code,p_after:first?0:CHAT.last});
-    if(!Array.isArray(rows))return;
-    const list=$("chatList");if(!list)return;
-    if(first)list.innerHTML="";
-    rows.forEach(function(r){
-      if(Number(r.id)>CHAT.last)CHAT.last=Number(r.id);
-      list.appendChild(chatBubble(r));
-    });
-    if(rows.length)list.scrollTop=list.scrollHeight;
-    if(first&&!rows.length)list.innerHTML='<div class="hint">مفيش رسائل لسه — اكتب الأول.</div>';
+    const list=$("chatList");
+    if(list&&Array.isArray(rows)){
+      if(first)list.innerHTML="";
+      let added=0;
+      rows.forEach(function(r){
+        const id=Number(r.id);
+        if(!id||CHAT.seen[id])return;
+        CHAT.seen[id]=1;added++;
+        if(id>CHAT.last)CHAT.last=id;
+        list.appendChild(chatBubble(r));
+      });
+      if(added)list.scrollTop=list.scrollHeight;
+      if(first&&!added)list.innerHTML='<div class="hint">مفيش رسائل لسه'+(CHAT.ro?".":" — اكتب الأول.")+'</div>';
+    }
   }catch(e){
     if(first&&$("chatList"))$("chatList").innerHTML='<div class="hint">مش قادر أفتح الشات دلوقتي.</div>';
   }
+  CHAT.busy=false;
 }
 async function sendChat(){
+  if(CHAT.ro)return;
   const inp=$("chatInput"),m=$("chatMsg");
   if(!inp)return;
   const v=(inp.value||"").trim();
@@ -2141,7 +2151,7 @@ function staffCard(o){
     <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}${o.cash_handed_at?" — اتسلّم "+esc(fmtDate(o.cash_handed_at)):""}</p>
     ${(o.stars!=null&&o.stars!=="")?`<p>تقييم العميل: ${"★".repeat(Number(o.stars))} (${esc(o.stars)}/5)</p>`:""}
     ${o.staff_note?`<div class="adminnote">رسالة للمندوب: ${esc(o.staff_note)}</div>`:""}
-    <div class="row" style="margin-top:8px"><a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a></div>
+    <div class="row" style="margin-top:8px"><a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a>${CAP.chat?`<button type="button" onclick="openChat('${esc(o.code||"")}',true)">شات الطلب</button>`:""}</div>
     <div class="inline" style="margin-top:8px">
       <select id="asg-${o.id}"><option value="">تعيين لمندوب</option>${opts}</select>
       <button class="primary" onclick="assignOrder(${o.id})">تعيين</button>
