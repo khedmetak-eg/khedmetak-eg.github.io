@@ -1088,8 +1088,33 @@ async function loadStatement(){
       <div style="font-weight:700;margin-top:14px">المناطق</div>
       ${areas||'<div class="hint">مفيش.</div>'}
       <div style="font-weight:700;margin-top:14px">الطلبات</div>
-      ${orders||'<div class="hint">مفيش.</div>'}`;
+      ${orders||'<div class="hint">مفيش.</div>'}
+      <button class="primary" id="stCopy" onclick="copyStatement()">نسخ</button>
+      <textarea id="stText" readonly style="min-height:140px;margin-top:10px;font-size:13px"></textarea>`;
+    const areasLine=(s.areas||[]).map(function(a){return (a.area||"—")+" ("+a.n+")";}).join("، ");
+    $("stText").value=
+      "كشف حساب: "+(s.name||ST_NAME||"")+(s.phone?" — "+s.phone:"")+"\n"+
+      "اليوم: "+(s.from||d)+"\n"+
+      "عدد الطلبات: "+(s.orders_total||0)+"\n"+
+      "تم التسليم: "+(s.orders_delivered||0)+"\n"+
+      "رسوم التوصيل: "+(s.fees||0)+" ج.م\n"+
+      "الكاش المحصّل: "+(s.cash||0)+" ج.م\n"+
+      "العمولة: "+(s.commissions||0)+" ج.م\n"+
+      "المرتب الشهري: "+(s.salary_monthly||0)+" ج.م\n"+
+      "المناطق: "+(areasLine||"مفيش");
   }catch(e){body.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب الكشف، جرب تاني.</div>';}
+}
+function copyStatement(){
+  const el=$("stText");
+  if(!el)return;
+  el.select();
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(el.value);}
+    else{document.execCommand("copy");}
+    toast("اتنسخ.");
+  }catch(e){
+    try{document.execCommand("copy");toast("اتنسخ.");}catch(e2){toast("انسخه يدوي من الخانة.");}
+  }
 }
 async function saveSalary(){
   const el=$("stSalary");
