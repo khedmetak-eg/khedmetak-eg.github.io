@@ -205,9 +205,15 @@ button.primary:disabled{opacity:.5}
       <div class="card">
         <div style="font-weight:700;margin-bottom:8px">المصاريف</div>
         <div id="expList"></div>
-        <label>مصروف جديد</label>
+        <label>نوع الحركة</label>
+        <select id="expKind">
+          <option value="expense" selected>مصروف</option>
+          <option value="withdraw">سحب أرباح</option>
+          <option value="topup">إضافة فلوس</option>
+        </select>
+        <label>حركة جديدة</label>
         <div class="inline"><input id="expAmount" inputmode="decimal" placeholder="المبلغ"><input id="expNote" placeholder="البيان"></div>
-        <button class="primary" id="expAddBtn">أضف مصروف</button>
+        <button class="primary" id="expAddBtn">أضف الحركة</button>
         <div class="msg" id="expMsg"></div>
       </div>
       <div class="card">
@@ -1471,22 +1477,34 @@ async function loadReport(){
   try{
     const s=await srpc("owner_stats",{p_from:from,p_to:to});
     LAST_REPORT=s;
-    const net=Number(s.fees||0)-Number(s.commissions||0)-Number(s.expenses||0);
+    const fees=Number(s.fees||0),exps=Number(s.expenses||0),comms=Number(s.commissions||0);
+    const wd=Number(s.withdrawals||0),tu=Number(s.topups||0);
+    const profit=(s.profit!=null)?Number(s.profit):(fees-exps-comms);
+    const avail=(s.available!=null)?Number(s.available):(fees-exps-comms-wd+tu);
     $("repStats").innerHTML=`
       <div class="stat"><span>الطلبات</span><b>${esc(s.orders_total)}</b></div>
       <div class="stat"><span>تم التسليم</span><b>${esc(s.orders_delivered)}</b></div>
-      <div class="stat"><span>رسوم التوصيل</span><b>${money(s.fees)}</b></div>
       <div class="stat"><span>الكاش المتحصّل</span><b>${money(s.cash)}</b></div>
-      <div class="stat"><span>المصاريف</span><b>${money(s.expenses)}</b></div>
-      <div class="stat"><span>عمولات المندوبين</span><b>${money(s.commissions)}</b></div>
-      <div class="stat"><span>صافي الربح</span><b>${money(net)}</b></div>`;
+      <div style="font-weight:700;margin:12px 0 6px">الفلوس</div>
+      <div class="stat"><span>الإيراد</span><b>${money(fees)}</b></div>
+      <div class="stat"><span>المصاريف</span><b>${money(exps)}</b></div>
+      <div class="stat"><span>العمولات</span><b>${money(comms)}</b></div>
+      <div class="stat"><span>الربح</span><b>${money(profit)}</b></div>
+      <div class="stat"><span>المسحوب</span><b>${money(wd)}</b></div>
+      <div class="stat" style="background:#eef7f1;border-color:#cfe9d9"><span style="font-weight:700;color:#0f6b46">المتاح للسحب</span><b style="color:#0f6b46;font-size:18px">${money(avail)}</b></div>
+      ${tu?`<div class="stat"><span>إضافات فلوس</span><b>${money(tu)}</b></div>`:""}`;
     await loadExpenses();
   }catch(e){$("repStats").innerHTML='<div class="msg err" style="display:block">مش قادر أجيب التقرير.</div>';}
 }
 async function loadExpenses(){
   try{
     EXPENSES=await srpc("owner_expenses",{p_limit:20})||[];
-    $("expList").innerHTML=EXPENSES.length?EXPENSES.map(x=>`<div class="stat"><span>${esc(x.note||"مصروف")} · ${esc(fmtDate(x.created_at))}</span><b>${money(x.amount)}</b></div>`).join(""):'<p class="hint">مفيش مصاريف مسجلة.</p>';
+    $("expList").innerHTML=EXPENSES.length?EXPENSES.map(x=>{
+      const k=x.kind||"expense";
+      const lbl=k==="withdraw"?"سحب أرباح":(k==="topup"?"إضافة فلوس":"مصروف");
+      const stl=k==="withdraw"?"background:#eaf0fd;color:#2a4a8a":(k==="topup"?"background:#e6f6ee;color:#0f6b46":"background:#fdeaea;color:#a12020");
+      return `<div class="stat"><span><span class="badge" style="${stl}">${lbl}</span> ${esc(x.note||"")} · ${esc(fmtDate(x.created_at))}</span><b>${money(x.amount)}</b></div>`;
+    }).join(""):'<p class="hint">مفيش حركات مسجلة.</p>';
   }catch(e){EXPENSES=[];}
 }
 $("expAddBtn").onclick=async()=>{
@@ -1496,7 +1514,8 @@ $("expAddBtn").onclick=async()=>{
   if(!amt||amt<=0){m.className="msg err";m.textContent="اكتب مبلغ صح.";return;}
   $("expAddBtn").disabled=true;
   try{
-    await srpc("owner_add_expense",{p_amount:amt,p_note:note});
+    const kind=($("expKind")&&$("expKind").value)||"expense";
+    await srpc("owner_add_expense",{p_amount:amt,p_note:note,p_kind:kind});
     $("expAmount").value="";$("expNote").value="";
     m.className="msg ok";m.textContent="اتضاف.";
     await loadReport();
@@ -1507,11 +1526,14 @@ $("repBtn").onclick=()=>loadReport();
 $("csvBtn").onclick=()=>{
   const s=LAST_REPORT;
   if(!s){toast("اعرض التقرير الأول.");return;}
-  const net=Number(s.fees||0)-Number(s.commissions||0)-Number(s.expenses||0);
-  const rows=[["من","إلى","الطلبات","تم التسليم","رسوم التوصيل","الكاش","المصاريف","العمولات","صافي الربح"],
-    [s.from,s.to,s.orders_total,s.orders_delivered,s.fees,s.cash,s.expenses,s.commissions,net],
-    [],["المصاريف"],["التاريخ","البيان","المبلغ"]];
-  EXPENSES.forEach(x=>rows.push([String(x.created_at||"").slice(0,10),x.note||"",x.amount]));
+  const fees=Number(s.fees||0),exps=Number(s.expenses||0),comms=Number(s.commissions||0);
+  const wd=Number(s.withdrawals||0),tu=Number(s.topups||0);
+  const profit=(s.profit!=null)?Number(s.profit):(fees-exps-comms);
+  const avail=(s.available!=null)?Number(s.available):(fees-exps-comms-wd+tu);
+  const rows=[["من","إلى","الطلبات","تم التسليم","الكاش","الإيراد","المصاريف","العمولات","الربح","المسحوب","إضافات","المتاح للسحب"],
+    [s.from,s.to,s.orders_total,s.orders_delivered,s.cash,fees,exps,comms,profit,wd,tu,avail],
+    [],["الحركات"],["التاريخ","النوع","البيان","المبلغ"]];
+  EXPENSES.forEach(x=>rows.push([String(x.created_at||"").slice(0,10),(x.kind||"expense"),x.note||"",x.amount]));
   const csv=rows.map(r=>r.map(c=>{const v=String(c==null?"":c);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(",")).join("\n");
   const out=$("csvOut");out.value=csv;out.style.display="block";
   try{
