@@ -1266,6 +1266,7 @@ async function renderStaffOrders(){
   try{
     const all=await srpc("staff_orders",{});
     await loadEmployees();
+    STAFF_ROWS=all||[];
     const rows=(FILTER==="all"?all:all.filter(o=>o.status===FILTER));
     $("ordersCount").textContent="الظاهر: "+rows.length+" من "+all.length;
     box.innerHTML=rows.length?rows.map(staffCard).join(""):'<div class="card"><div class="hint">مفيش طلبات في الفلتر ده.</div></div>';
@@ -1307,29 +1308,42 @@ function staffCard(o){
       <input id="cash-${o.id}" inputmode="decimal" placeholder="الكاش اللي اتحصّل">
       <button class="primary" onclick="staffSet(${o.id},'delivered')">تم التسليم</button>
     </div>
-    ${(PROFILE&&PROFILE.role==="owner")?`<div class="row"><button id="del-${o.id}" onclick="askDelete(${o.id})">حذف الطلب</button></div>`:""}
+    ${(PROFILE&&PROFILE.role==="owner")?`<div class="row"><button id="del-${o.id}" onclick="askDelete(${o.id})">حذف الطلب</button></div><div id="delbox-${o.id}"></div>`:""}
   </div>`;
 }
-let confirmDel=null;
+let STAFF_ROWS=[];
 function askDelete(id){
-  const btn=$("del-"+id);
-  if(!btn)return;
-  if(confirmDel===id){confirmDel=null;doDelete(id);return;}
-  confirmDel=id;
-  btn.textContent="متأكد؟ احذف";
-  btn.style.borderColor="#a12020";
-  btn.style.color="#a12020";
-  setTimeout(function(){
-    if(confirmDel===id){
-      confirmDel=null;
-      const b=$("del-"+id);
-      if(b){b.textContent="حذف الطلب";b.style.borderColor="";b.style.color="";}
-    }
-  },4000);
+  const box=$("delbox-"+id);
+  if(!box)return;
+  const row=(STAFF_ROWS||[]).find(function(x){return Number(x.id)===Number(id);});
+  if(!row){toast("مش لاقي الطلب، اعرض الطلبات تاني.");return;}
+  box.innerHTML='<div class="adminnote" style="background:#fdeaea;border-color:#f3c9c9;color:#a12020">'+
+    '<div style="font-weight:700;margin-bottom:6px">متأكد إنك عايز تمسح الأوردر '+esc(row.code)+' بتاع '+esc(row.customer_name||"")+'؟ مفيش رجعة.</div>'+
+    '<div class="row"><button type="button" onclick="doDelete('+id+')" style="border-color:#a12020;color:#a12020">أيوة امسح</button>'+
+    '<button type="button" onclick="cancelDelete('+id+')">إلغاء</button></div></div>';
+}
+function cancelDelete(id){
+  const box=$("delbox-"+id);
+  if(box)box.innerHTML="";
 }
 async function doDelete(id){
-  try{await srpc("owner_delete_order",{p_id:id});toast("اتحذف الطلب.");renderStaffOrders();}
-  catch(e){toast("مش قادر أحذف الطلب.");}
+  const shown=(STAFF_ROWS||[]).find(function(x){return Number(x.id)===Number(id);});
+  let fresh=null;
+  try{
+    const all=await srpc("staff_orders",{});
+    fresh=(all||[]).find(function(x){return Number(x.id)===Number(id);});
+  }catch(e){toast("مش قادر أتأكد من الطلب، مفيش حاجة اتمسحت.");return;}
+  if(!fresh){toast("الطلب مش موجود، مفيش حاجة اتمسحت.");renderStaffOrders();return;}
+  if(!shown||String(fresh.code)!==String(shown.code)||String(fresh.customer_name||"")!==String(shown.customer_name||"")){
+    toast("بيانات الطلب اتغيرت، مفيش حاجة اتمسحت. راجع الطلب تاني.");
+    renderStaffOrders();
+    return;
+  }
+  try{
+    await srpc("owner_delete_order",{p_id:id});
+    toast("اتمسح الأوردر "+String(fresh.code)+".");
+    renderStaffOrders();
+  }catch(e){toast("مش قادر أحذف الطلب.");}
 }
 async function sendNote(id){
   const el=$("note-"+id);
