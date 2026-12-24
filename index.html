@@ -1799,10 +1799,11 @@ function paintVerifyCard(){
     a.href=SUPPORT_WHATSAPP?("https://wa.me/"+SUPPORT_WHATSAPP+"?text="+txt):"#";
   }
   const m=$("verifyMsg");
-  if(m&&VERIF.attempts_left!=null&&VERIF.attempts_left<5&&VERIF.attempts_left>0){
-    m.className="hint";m.textContent="فاضل لك "+VERIF.attempts_left+" محاولة.";
+  if(m&&VERIF.attempts_left!=null&&VERIF.attempts_left<5&&VERIF.attempts_left>0&&(!m.textContent.trim()||m.className!=="msg err")){
+    m.className="hint";m.textContent=attLeft(VERIF.attempts_left)+".";
   }
 }
+function attLeft(n){n=Number(n)||0;return n===1?"فاضل لك محاولة واحدة":(n===2?"فاضل لك محاولتان":"فاضل لك "+n+" محاولات");}
 async function doVerify(){
   const m=$("verifyMsg"),inp=$("verifyCode");
   if(!inp)return;
@@ -1823,10 +1824,13 @@ async function doVerify(){
       try{await refreshMe();}catch(e){}
     }else{
       m.className="msg err";
-      if(err==="wrong_code")m.textContent="الكود غلط. راجع الكود اللي وصلك من الدعم.";
-      else if(err==="too_many_attempts")m.textContent="عدد المحاولات خلص. كلّم الدعم على واتساب يبعتلك كود جديد.";
-      else if(err==="bad_code")m.textContent="اكتب الكود الأول.";
-      else m.textContent="مش قادر أتحقق دلوقتي، جرب تاني.";
+      let base="";
+      if(err==="wrong_code")base="الكود غلط. راجع الكود اللي وصلك من الدعم.";
+      else if(err==="too_many_attempts")base="عدد المحاولات خلص. كلّم الدعم على واتساب يبعتلك كود جديد.";
+      else if(err==="bad_code")base="اكتب الكود الأول.";
+      else base="مش قادر أتحقق دلوقتي، جرب تاني.";
+      if(r&&typeof r.attempts_left!=="undefined"&&Number(r.attempts_left)>0&&Number(r.attempts_left)<5)base+=" — "+attLeft(r.attempts_left);
+      m.textContent=base;
       if(r&&typeof r.attempts_left!=="undefined"){VERIF={verified:false,attempts_left:r.attempts_left};paintVerifyCard();}
     }
   }catch(e){
