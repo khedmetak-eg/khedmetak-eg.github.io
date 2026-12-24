@@ -121,6 +121,7 @@ button.primary:disabled{opacity:.5}
   <div class="drawerBody" id="drawerBody"></div>
 </div>
 <div class="modal" id="invModal"><div class="modalCard" id="invCard"></div></div>
+<div class="modal" id="chatModal"><div class="modalCard" id="chatCard"></div></div>
 <nav>
   <button id="tabOrder" class="on">اطلب أوردر</button>
   <button id="tabMine">أوردراتي</button>
@@ -937,6 +938,7 @@ async function probeCaps(){
   try{const sv=await srpc("service_account_ids",{});SERVICE_IDS=Array.isArray(sv)?sv:[];CAP.service=true;}catch(e){CAP.service=false;SERVICE_IDS=[];}
   try{await srpc("order_track",{p_code:"__probe__"});CAP.track=true;}catch(e){CAP.track=(String(e).indexOf("unauthorized")<0&&String(e).indexOf("noauth")<0&&String(e).indexOf("PGRST")<0);}
   try{await srpc("coupon_check",{p_code:"__probe__",p_fee:0});CAP.coupon=true;}catch(e){CAP.coupon=String(e).indexOf("coupon_not_found")>-1;}
+  try{await srpc("order_messages",{p_code:"__probe__",p_after:0});CAP.chat=true;}catch(e){CAP.chat=(String(e).indexOf("no_order")>-1||String(e).indexOf("unauthorized")>-1);}
   try{CAP.primary=await srpc("am_i_primary",{})===true;}catch(e){CAP.primary=false;}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
@@ -1489,6 +1491,73 @@ async function addCoupon(){
   }
   $("coupAddBtn").disabled=false;
 }
+/* ---------- شات العميل والمندوب ---------- */
+let CHAT={code:null,timer:null,last:0};
+function openChat(code){
+  CHAT.code=code;CHAT.last=0;
+  const m=$("chatModal");if(!m)return;
+  $("chatCard").innerHTML='<div class="invHead"><b>شات الطلب '+esc(code)+'</b><button type="button" onclick="closeChat()">×</button></div>'+
+    '<div id="chatList" style="max-height:320px;overflow:auto;margin-top:8px"></div>'+
+    '<div class="inline" style="margin-top:8px"><input id="chatInput" placeholder="اكتب رسالة" maxlength="500"><button class="primary" id="chatSend" style="max-width:110px">إرسال</button></div>'+
+    '<div class="hint" id="chatMsg"></div>';
+  $("chatSend").onclick=sendChat;
+  $("chatInput").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();sendChat();}};
+  m.classList.add("open");
+  loadChat(true);
+  if(CHAT.timer)clearInterval(CHAT.timer);
+  CHAT.timer=setInterval(function(){loadChat(false);},8000);
+}
+function closeChat(){
+  if(CHAT.timer){clearInterval(CHAT.timer);CHAT.timer=null;}
+  CHAT.code=null;CHAT.last=0;
+  const m=$("chatModal");if(m)m.classList.remove("open");
+}
+function chatBubble(r){
+  const d=document.createElement("div");
+  const bg=r.mine?"#e6f6ee":"#f2f4f3";
+  d.style.cssText="margin:6px 0;padding:8px 10px;border-radius:10px;font-size:14px;background:"+bg;
+  const who=document.createElement("div");
+  who.style.cssText="font-size:11px;color:#6b7a71;margin-bottom:2px";
+  who.textContent=(r.mine?"أنا":(r.from_role==="driver"?"المندوب":"العميل"))+" · "+tsAr(r.at);
+  const body=document.createElement("div");
+  body.textContent=r.body||"";
+  d.appendChild(who);d.appendChild(body);
+  return d;
+}
+async function loadChat(first){
+  if(!CHAT.code)return;
+  try{
+    const rows=await srpc("order_messages",{p_code:CHAT.code,p_after:first?0:CHAT.last});
+    if(!Array.isArray(rows))return;
+    const list=$("chatList");if(!list)return;
+    if(first)list.innerHTML="";
+    rows.forEach(function(r){
+      if(Number(r.id)>CHAT.last)CHAT.last=Number(r.id);
+      list.appendChild(chatBubble(r));
+    });
+    if(rows.length)list.scrollTop=list.scrollHeight;
+    if(first&&!rows.length)list.innerHTML='<div class="hint">مفيش رسائل لسه — اكتب الأول.</div>';
+  }catch(e){
+    if(first&&$("chatList"))$("chatList").innerHTML='<div class="hint">مش قادر أفتح الشات دلوقتي.</div>';
+  }
+}
+async function sendChat(){
+  const inp=$("chatInput"),m=$("chatMsg");
+  if(!inp)return;
+  const v=(inp.value||"").trim();
+  if(!v)return;
+  if(v.length>500){m.textContent="الرسالة طويلة — خليها 500 حرف أو أقل.";return;}
+  $("chatSend").disabled=true;m.textContent="";
+  try{
+    await srpc("send_order_message",{p_code:CHAT.code,p_body:v});
+    inp.value="";
+    await loadChat(false);
+  }catch(e){
+    const t=String(e);
+    m.textContent=(t.indexOf("too_late")>-1)?"الشات بيقفل بعد التسليم.":"مش قادر أبعت الرسالة، جرب تاني.";
+  }
+  $("chatSend").disabled=false;
+}
 function saveLastOrder(){
   try{
     localStorage.setItem("kh_last",JSON.stringify({
@@ -1642,6 +1711,7 @@ async function renderMine(quiet){
         ${trackHtml(o)}
         <div class="row" style="margin-top:8px">
           <button type="button" onclick="openInvoice('${esc(String(o.id||""))}')">فاتورة</button>
+          ${CAP.chat&&o.assigned_to&&(o.status==="assigned"||o.status==="delivering")?`<button type="button" onclick="openChat('${esc(o.code||"")}')">شات مع المندوب</button>`:""}
           <button type="button" onclick="reorderAt(${oi})">اطلب نفس الأوردر تاني</button>
           ${CAP.comp?`<button type="button" onclick="toggleComplaint('${esc(o.code||"")}')">شكوى</button>`:""}
         </div>
@@ -1847,6 +1917,7 @@ function empCard(o){
       <button onclick="empSet(${o.id},'held')">تعليق</button>
       <button type="button" onclick="markArrived('${esc(o.code||"")}')">أنا على الباب</button>
       <button type="button" onclick="toggleShare('${esc(o.code||"")}')">شارك موقعي</button>
+      ${CAP.chat?`<button type="button" onclick="openChat('${esc(o.code||"")}')">شات العميل</button>`:""}
     </div>
     ${cash}`}
   </div>`;
