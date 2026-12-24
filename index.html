@@ -375,7 +375,26 @@ $("logoutBtn").onclick=async()=>{
 $("mineGoLogin").onclick=()=>{showTab("order");};
 
 /* ---------- role routing ---------- */
-function applyRole(){
+let applying=false;
+function roleKey(){return PROFILE?[PROFILE.role,PROFILE.active,PROFILE.banned_until||""].join("|"):"none";}
+async function recheckRole(){
+  if(applying)return;
+  if(!(SESS&&SESS.access_token))return;
+  let p;
+  try{p=await srpc("me",{});}
+  catch(e){
+    if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();}
+    return;
+  }
+  if(!p)return;
+  const before=roleKey();
+  PROFILE=p;
+  const u=sessUser();
+  if(PROFILE.name||PROFILE.phone)saveSess(Object.assign({},SESS,{user:{name:PROFILE.name||u.name||"",phone:PROFILE.phone||u.phone||""}}));
+  if(roleKey()!==before)applyRole();
+}
+function applyRole(){applying=true;try{applyRoleNow();}finally{applying=false;}}
+function applyRoleNow(){
   const signedIn=!!(SESS&&SESS.access_token)&&!!PROFILE;
   if(!signedIn){
     $("who").style.display="none";
@@ -438,9 +457,9 @@ function showTab(which){
   $("viewStaff").style.display=which==="staff"?"block":"none";
   if(which==="mine")renderMine();
 }
-$("tabOrder").onclick=()=>showTab("order");
-$("tabMine").onclick=()=>showTab("mine");
-$("tabStaff").onclick=()=>{showTab("staff");if(isStaff())renderStaffOrders();};
+$("tabOrder").onclick=()=>{showTab("order");recheckRole();};
+$("tabMine").onclick=()=>{showTab("mine");recheckRole();};
+$("tabStaff").onclick=()=>{showTab("staff");if(isStaff())renderStaffOrders();recheckRole();};
 
 /* ---------- owner claim ---------- */
 $("claimBtn").onclick=async()=>{
@@ -883,6 +902,9 @@ $("subSetBtn").onclick=()=>showSub("settings");
     else{saveSess(null);}
   }
   applyRole();
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")recheckRole();});
+  window.addEventListener("focus",()=>{recheckRole();});
+  setInterval(()=>{if(document.visibilityState==="visible")recheckRole();},60000);
 })();
 </script>
 <script>try{AREAS=[{"id": 4, "name": "ميت الكرماء", "fee": 20}];$("areaList").innerHTML=AREAS.map(a=>`<span class="area-chip">${a.name} — <b>${a.fee} ج.م</b></span>`).join(" ");$("area").innerHTML='<option value="">اختار المنطقة</option>'+AREAS.map(a=>`<option value="${a.id}">${a.name}</option>`).join("");$("service").innerHTML='<option value="">اختار الخدمة</option>'+[{"id": 1, "name": "سوبر ماركت وبقالة"}, {"id": 2, "name": "تسوق من السوق"}, {"id": 3, "name": "خضار وفاكهة"}, {"id": 4, "name": "طلبات عاجلة"}, {"id": 5, "name": "مطاعم وأكل بيتي"}, {"id": 6, "name": "مشاوير منزلية"}, {"id": 7, "name": "طلبات تسوق أخرى"}, {"id": 8, "name": "صيدليات"}, {"id": 9, "name": "محلات مكسرات وتسالي"}].map(x=>`<option value="${x.id}">${x.name}</option>`).join("");}catch(e){}</script>
