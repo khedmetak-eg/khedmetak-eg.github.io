@@ -1976,8 +1976,26 @@ async function renderMine(quiet){
   $("mineGuest").style.display="none";
   if(!quiet)list.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
-    const rows=await srpc("my_orders",{});
+    let rows=await srpc("my_orders",{});
     if(!Array.isArray(rows))throw new Error("bad");
+    if(typeof isStaff==="function"&&isStaff()){
+      try{
+        const all=await srpc("staff_orders",{});
+        const myPh=String(((sessUser()||{}).phone)||"").replace(/\D/g,"");
+        if(Array.isArray(all)&&myPh){
+          all.forEach(function(o){
+            const ph=String(o.phone||"").replace(/\D/g,"");
+            if(ph&&ph===myPh&&!rows.some(function(x){return x.code===o.code;})){
+              rows.push({id:o.id,code:o.code,created_at:o.created_at,status:o.status,details:o.details,address:o.address,
+                delivery_fee:o.delivery_fee,notes:o.notes,lat:o.lat,lng:o.lng,assigned_to:o.assigned_to,
+                shop_type:o.shop_type,shop_name:o.shop_name,area:o.area,service:o.service,
+                driver_name:o.driver||o.driver_name||null,driver_phone:o.driver_phone||null,stars:o.stars||null});
+            }
+          });
+          rows.sort(function(a,b){return String(b.created_at||"").localeCompare(String(a.created_at||""));});
+        }
+      }catch(e){}
+    }
     if(CAP.sched)await loadSchedules();
     await loadNotices();
     await loadTrack(rows);
@@ -2035,7 +2053,7 @@ async function renderMine(quiet){
         ${trackHtml(o)}
         <div class="row" style="margin-top:8px">
           <button type="button" onclick="openInvoice('${esc(String(o.id||""))}')">فاتورة</button>
-          ${CAP.chat&&o.assigned_to&&(o.status==="assigned"||o.status==="delivering")?`<button type="button" onclick="openChat('${esc(o.code||"")}')">شات مع المندوب</button>`:""}
+          ${CAP.chat&&o.assigned_to&&(o.status==="assigned"||o.status==="accepted"||o.status==="delivering")?`<button type="button" onclick="openChat('${esc(o.code||"")}')">شات مع المندوب</button>`:""}
           <button type="button" onclick="reorderAt(${oi})">اطلب نفس الأوردر تاني</button>
           ${CAP.comp?`<button type="button" onclick="toggleComplaint('${esc(o.code||"")}')">شكوى</button>`:""}
         </div>
