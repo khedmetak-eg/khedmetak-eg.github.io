@@ -111,6 +111,56 @@ button.primary:disabled{opacity:.5}
 .adminnote{background:#eef4ff;border:1px solid #cfe0ff;color:#1d3f7a;border-radius:10px;padding:9px;margin-top:8px;font-size:14px}
 .banbox{border-top:1px dashed #e3e8e4;margin-top:10px;padding-top:8px}
 .banstate{font-size:13px;color:#8a5a12;font-weight:700}
+/* ===== تحديث الوش ===== */
+:root{
+  --g1:#0f7b4f;--g2:#0a5c3b;--g-soft:#e8f5ee;
+  --ink:#12221a;--muted:#5b6b62;--line:#e3eae5;
+  --bg:#f5f7f5;--card:#fff;--r:16px;
+  --sh:0 2px 10px rgba(16,40,28,.06);
+  --sh2:0 8px 28px rgba(16,40,28,.10);
+}
+body{background:var(--bg);-webkit-text-size-adjust:100%}
+header{background:linear-gradient(135deg,var(--g1),var(--g2));padding:12px 16px;min-height:58px;box-shadow:0 2px 14px rgba(11,80,52,.22)}
+header h1{font-size:20px;font-weight:800}
+#whoName{font-size:15px;font-weight:700;max-width:44vw}
+#who #drawerBtn{width:44px;height:44px;min-width:44px;font-size:22px;border-radius:14px;background:rgba(255,255,255,.18)}
+nav{top:58px;padding:8px 10px;gap:6px;border-bottom:1px solid var(--line);box-shadow:0 1px 8px rgba(16,40,28,.05);scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:1;padding:9px 10px;border-radius:12px;border:1px solid transparent;background:#f1f5f2;color:#2b3a32;font-size:13.5px;font-weight:700}
+nav button.on{background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;box-shadow:0 4px 12px rgba(15,123,79,.28)}
+main{padding:14px 12px 40px;max-width:620px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px;box-shadow:var(--sh)}
+label{font-size:12.5px;font-weight:700;color:var(--muted);margin:12px 0 6px}
+input,select,textarea{min-height:46px;padding:12px;border-radius:12px;border:1px solid var(--line);background:#fbfcfb;font-size:15px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--g1);box-shadow:0 0 0 3px rgba(15,123,79,.14);background:#fff}
+textarea{min-height:76px}
+button.primary{background:linear-gradient(135deg,var(--g1),var(--g2));border-radius:14px;padding:15px;font-size:16px;font-weight:800;margin-top:14px;box-shadow:0 6px 16px rgba(15,123,79,.24)}
+button.primary:active{transform:translateY(1px);box-shadow:0 3px 10px rgba(15,123,79,.22)}
+.row{gap:8px;margin-top:10px}
+.row button{padding:9px 13px;border-radius:11px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:#26352c}
+.row button:active{background:#eef4f0}
+.row button.primary{background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;border-color:transparent}
+.badge{padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800}
+.msg{border-radius:12px;padding:11px 12px;font-size:13.5px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.55}
+.order{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff;box-shadow:var(--sh)}
+.order h3{font-size:15.5px;font-weight:800}
+.order p{font-size:13.5px;color:#40514a;line-height:1.55}
+.adminnote{border-radius:12px;font-size:13.5px;padding:10px 12px}
+.stat{padding:9px 0;font-size:13.5px;border-bottom:1px solid #eef2ef}
+.invRow{padding:9px 0;border-bottom:1px dashed #e7ece8;font-size:13.5px}
+.invTotal{border-radius:14px;padding:12px 14px;font-size:15px;background:var(--g-soft);border:1px solid #cfe6d8}
+.invHead b{font-size:16.5px;font-weight:800}
+.modal{padding:14px}
+.modalCard{border-radius:18px;padding:18px;box-shadow:var(--sh2)}
+.segs{gap:6px;background:#eef3f0;border-radius:14px;padding:5px}
+.segs button{border:0;background:transparent;border-radius:11px;padding:10px;font-weight:700;color:#3c4a42}
+.segs button.on{background:#fff;color:var(--g1);box-shadow:0 2px 8px rgba(16,40,28,.10)}
+.drawer{width:310px;box-shadow:-10px 0 30px rgba(0,0,0,.18)}
+.drawerHead{background:#fff;border-bottom:1px solid var(--line);padding:16px 16px 14px}
+.fee{border-radius:12px;font-size:13.5px}
+.forgot{font-weight:700}
+.banner{border-radius:12px;font-size:13.5px}
 </style>
 </head>
 <body>
@@ -126,7 +176,7 @@ button.primary:disabled{opacity:.5}
   <button id="tabOrder" class="on">اطلب أوردر</button>
   <button id="tabMine">أوردراتي</button>
   <button id="tabDriver">الطلبات</button>
-  <button id="tabStaff">لوحة المتابعة</button>
+  <button id="tabStaff">بنل أدمن</button>
 </nav>
 <main>
 <div class="banner" id="banBanner" style="display:none"></div>
@@ -212,7 +262,7 @@ button.primary:disabled{opacity:.5}
 
 <section id="viewStaff" style="display:none">
   <div class="card" id="claimCard">
-    <div style="font-weight:700;margin-bottom:6px">لوحة المتابعة</div>
+    <div style="font-weight:700;margin-bottom:6px">بنل أدمن</div>
     <div class="hint">لو انت صاحب التطبيق، اكتب كلمة السر مرة واحدة وهتفتح اللوحة على حسابك ده وخلاص.</div>
     <label>كلمة سر المالك</label><input id="claimPin" type="password">
     <button class="primary" id="claimBtn">فتح اللوحة</button>
