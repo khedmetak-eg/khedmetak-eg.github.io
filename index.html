@@ -1048,6 +1048,7 @@ async function warnUser(id){
   try{
     await srpc("staff_add_penalty",{p_user:id,p_kind:"warning",p_reason:reason,p_minutes:null});
     await logUserEvent(id,"warn","تحذير — "+reason);
+    await logSite("warning",reason,nameById(id));
     toast("اتسجل التحذير.");
     loadPenalties(id);
   }catch(e){toast("مش قادر أسجل التحذير.");}
@@ -1085,6 +1086,8 @@ async function banUser(id,kind){
       try{await srpc("staff_add_penalty",{p_user:id,p_kind:(kind==="orders"?"order_ban":"suspend"),p_reason:reason,p_minutes:minutes});}catch(e){}
     }
     await logUserEvent(id,kind==="clear"?"unban":"ban",(kind==="orders"?"من الطلبات":(kind==="account"?"إيقاف الحساب":"رفع الحظر"))+(kind==="clear"?"":(" — "+reason)));
+    await logSite(kind==="clear"?"account_unban":(kind==="orders"?"account_ban_orders":"account_ban"),
+      kind==="clear"?"اترفع الحظر":(reason+(minutes?(" — "+minutes+" دقيقة"):" — نهائي")),nameById(id));
     toast(kind==="clear"?"اترفع الحظر.":"اتحدّث.");
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
@@ -2939,7 +2942,9 @@ async function renderLog(quiet){
   if(!$("logFrom").value){$("logFrom").value=todayISO();$("logTo").value=todayISO();}
   if(!quiet)list.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
-    const rows=await srpc("site_log_list",{p_from:$("logFrom").value,p_to:$("logTo").value,p_account:($("logSearch")?$("logSearch").value.trim():""),p_limit:200})||[];
+    const fromD=$("logFrom").value||todayISO(),toD=$("logTo").value||todayISO();
+    const raw=await srpc("site_log_list",{p_from:shiftDayISO(fromD,-1),p_to:toD,p_account:($("logSearch")?$("logSearch").value.trim():""),p_limit:500})||[];
+    const rows=raw.filter(function(l){const d=cairoDayOf(l.at);return d>=fromD&&d<=toD;});
     const cnt=$("logCount");if(cnt)cnt.textContent="عدد الحركات: "+rows.length;
     list.innerHTML=rows.length?rows.map(function(l){
       return '<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px">'+
@@ -2957,7 +2962,9 @@ function logLabel(a){
     cash_handed:"كاش اتسلّم",complaint:"شكوى",sign_in:"دخول",order_new:"أوردر جديد",order_accepted:"أوردر مقبول",
     order_assigned_s:"أوردر متعيّن",order_delivering:"قيد التوصيل",order_delivered:"تم التسليم",order_held:"أوردر معلّق",
     order_rejected:"أوردر مرفوض",order_cancelled:"أوردر ملغي",
-    co_owner_added:"اترقّى لمالك ثاني",co_owner_demoted:"اتخفّض لأدمن",ownership_transferred:"نقل الملكية"};
+    co_owner_added:"اترقّى لمالك ثاني",co_owner_demoted:"اتخفّض لأدمن",ownership_transferred:"نقل الملكية",
+    account_ban:"حظر حساب",account_ban_orders:"منع من الطلبات",account_unban:"فك الحظر",warning:"تحذير",
+    rating_deleted:"حذف تقييم",penalty:"جزاء"};
   return m[a]||a;
 }
 async function promoteCoOwner(id,name){
@@ -3037,6 +3044,12 @@ function copyTmp(id){
 /* ---------- reports ---------- */
 function pad2(n){return (n<10?"0":"")+n;}
 function todayISO(){const d=new Date();return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());}
+function shiftDayISO(day,delta){try{const d=new Date(String(day)+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10);}catch(e){return day;}}
+function cairoDayOf(iso){try{return new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(iso));}catch(e){return String(iso||"").slice(0,10);}}
+function nameById(id){try{const a=(CUSTOMERS||[]).concat(EMPLOYEES||[]);const f=a.find(function(x){return x&&x.id===id;});return f?(f.name||""):"";}catch(e){return "";}}
+async function logSite(action,detail,target){
+  try{await srpc("staff_log_event",{p_action:action,p_detail:detail||null,p_target:target||null});}catch(e){}
+}
 function monthStartISO(){const d=new Date();return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-01";}
 let EXPENSES=[];
 async function loadReport(){
@@ -3546,6 +3559,7 @@ function askDelRating(code){
   if(!confirm("هتحذف تقييم الأوردر "+code+" نهائي؟ التقييم هيتشال من ملف المندوب ومن الأوردر."))return;
   srpc("staff_delete_rating",{p_id:code}).then(function(){
     toast("اتحذف التقييم.");
+    logSite("rating_deleted","حذف تقييم أوردر "+code,code);
     try{if(document.getElementById("staffOrders")&&document.getElementById("staffOrders").offsetParent)renderStaffOrders();}catch(e){}
   }).catch(function(e){
     var t=String(e);
