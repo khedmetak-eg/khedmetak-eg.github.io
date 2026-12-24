@@ -860,18 +860,18 @@ async function cancelOrder(id){
     else toast("مش قادر ألغي الطلب، جرب تاني.");
   }
 }
-async function rateOrder(id,n,comment){
+async function rateOrder(id,n,comment,reason){
   try{
-    await srpc("rate_order",{p_id:id,p_stars:n,p_comment:(comment&&comment.trim())?comment.trim():null});
+    await srpc("rate_order",{p_id:id,p_stars:n,p_comment:(comment&&comment.trim())?comment.trim():null,p_reason:reason||null});
     toast("شكراً لتقييمك.");
     renderMine(true);
   }catch(e){
     const t=String(e);
-    if(t.indexOf("comment_required")>-1){
-      toast("اكتب سبب التقييم الأول.");
-      const box=$("ratebox-"+id);
-      if(box&&!box.innerHTML)box.innerHTML='<div class="inline" style="margin-top:6px"><input id="rc-'+id+'" placeholder="اكتب سبب التقييم"><button type="button" onclick="sendRating('+id+','+n+')">أرسل التقييم</button></div>';
+    if(t.indexOf("reason_required")>-1){
+      toast("اختار سبب التقييم الأول.");
+      if(n<=3)pickStar(id,n);
     }
+    else if(t.indexOf("bad_reason")>-1)toast("اختار سبب من الأسباب.");
     else if(t.indexOf("bad_stars")>-1)toast("التقييم من 1 لـ 5 نجوم.");
     else if(t.indexOf("not_allowed")>-1)toast("التقييم متاح بعد التسليم بس.");
     else toast("مش قادر أسجل التقييم، جرب تاني.");
@@ -883,20 +883,51 @@ function starsRow(o){
   for(let i=1;i<=5;i++)b+='<button type="button" onclick="pickStar('+o.id+','+i+')" style="background:none;border:none;font-size:24px;line-height:1;color:'+(i<=mine?"#e0a800":"#c9d2cc")+';padding:0 2px">★</button>';
   return '<div style="margin-top:8px"><div class="hint">'+(mine?"تقييمك للمندوب: "+mine+" من 5":"قيّم المندوب بعد التسليم")+'</div><div>'+b+'</div><div id="ratebox-'+o.id+'"></div></div>';
 }
+const REASONS=[["product","سوء المنتج"],["delivery","سوء التوصيل"],["behavior","سوء المعاملة"],["other","حاجة تانية"]];
+function reasonLabel(r){
+  const f=REASONS.find(function(x){return x[0]===r;});
+  return f?f[1]:"";
+}
+function reasonChip(r){
+  const l=reasonLabel(r);
+  if(!l)return "";
+  return '<span class="badge" style="background:#fdeaea;color:#a12020">'+l+'</span>';
+}
 function pickStar(id,n){
   const box=$("ratebox-"+id);
+  if(!box)return;
   if(n>=4){
-    if(box)box.innerHTML='';
-    rateOrder(id,n,"");
+    box.innerHTML='';
+    rateOrder(id,n,null,null);
     return;
   }
-  if(box)box.innerHTML='<div class="inline" style="margin-top:6px"><input id="rc-'+id+'" placeholder="اكتب سبب التقييم"><button type="button" onclick="sendRating('+id+','+n+')">أرسل التقييم</button></div>';
+  const chips=REASONS.map(function(c){
+    return '<button type="button" data-r="'+c[0]+'" onclick="pickReason('+id+',\''+c[0]+'\')" style="padding:6px 10px;border-radius:20px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">'+c[1]+'</button>';
+  }).join("");
+  box.setAttribute("data-stars",String(n));
+  box.removeAttribute("data-reason");
+  box.innerHTML='<div class="row" style="margin-top:6px">'+chips+'</div>'+
+    '<div class="inline" style="margin-top:6px"><input id="rc-'+id+'" placeholder="ملاحظة (اختياري)"><button type="button" id="rsend-'+id+'" onclick="sendRating('+id+','+n+')" disabled>أرسل التقييم</button></div>';
+}
+function pickReason(id,r){
+  const box=$("ratebox-"+id);
+  if(!box)return;
+  box.setAttribute("data-reason",r);
+  Array.prototype.forEach.call(box.querySelectorAll("[data-r]"),function(b){
+    const on=b.getAttribute("data-r")===r;
+    b.style.background=on?"#0f7b4f":"#fff";
+    b.style.color=on?"#fff":"#0f7b4f";
+    b.style.borderColor=on?"#0f7b4f":"#dfe5e1";
+  });
+  const sb=$("rsend-"+id);
+  if(sb)sb.disabled=false;
 }
 function sendRating(id,n){
+  const box=$("ratebox-"+id);
+  const reason=box?box.getAttribute("data-reason"):"";
+  if(!reason){toast("اختار سبب التقييم الأول.");return;}
   const el=$("rc-"+id);
-  const v=el?el.value.trim():"";
-  if(!v){toast("اكتب سبب التقييم الأول.");return;}
-  rateOrder(id,n,v);
+  rateOrder(id,n,el?el.value.trim():"",reason);
 }
 function reorderAt(i){
   const o=(MINE||[])[i];
@@ -1422,12 +1453,21 @@ function driverProfileHtml(p){
   const slowCount=Number(p.slow_count||0);
   const slow=(p.slow_orders||[]).map(function(o){
     const mins=Number(o.minutes||0);
-    const stars=o.stars?('<div>'+("★".repeat(Number(o.stars)))+' ('+esc(o.stars)+'/5)</div>'):'';
+    const stars=o.stars?('<div>'+("★".repeat(Number(o.stars)))+' ('+esc(o.stars)+'/5) '+reasonChip(o.reason)+'</div>'):'';
     const cm=o.comment?('<div style="margin-top:4px">«'+esc(o.comment)+'»</div>'):'';
     return '<div class="adminnote" style="background:#fdeaea;border-color:#f3c9c9;color:#a12020;margin-top:6px">'+
       '<div style="font-weight:700">'+esc(o.code||"")+' — '+esc(o.customer_name||"")+'</div>'+
       '<div>'+esc(fmtDate(o.created_at))+' · <b>'+mins+' دقيقة</b></div>'+stars+cm+'</div>';
   }).join("");
+  const ratingsList=(p.ratings||[]).map(function(r){
+    const stars=Number(r.stars||0);
+    const cm=r.comment?('<div style="margin-top:4px">«'+esc(r.comment)+'»</div>'):'';
+    return '<div class="adminnote" style="margin-top:6px">'+
+      '<div><b>'+("★".repeat(stars))+'</b> ('+esc(stars)+'/5) '+reasonChip(r.reason)+'</div>'+
+      (r.code?('<div class="hint">'+esc(r.code)+(r.created_at?" · "+esc(fmtDate(r.created_at)):"")+'</div>'):"")+cm+'</div>';
+  }).join("");
+  const rd=Number(p.reason_delivery||0),rb=Number(p.reason_behavior||0),rp=Number(p.reason_product||0),ro=Number(p.reason_other||0);
+  const breakdown=(rd+rb+rp+ro)?('<div class="hint" style="margin-top:6px">سوء التوصيل '+rd+' · سوء المعاملة '+rb+' · سوء المنتج '+rp+(ro?(' · حاجة تانية '+ro):"")+'</div>'):"";
   const avgMin=(p.avg_minutes==null)?"—":(Number(p.avg_minutes).toFixed(0)+" دقيقة");
   return '<div class="card" style="background:#f7faf8">'+
     '<div style="font-weight:700;margin-bottom:6px">ملف '+esc(p.name||"")+'</div>'+
@@ -1435,9 +1475,12 @@ function driverProfileHtml(p){
     '<div class="stat"><span>متوسط وقت التوصيل</span><b>'+avgMin+'</b></div>'+
     '<div class="stat"><span>تم التسليم</span><b>'+esc(p.delivered||0)+'</b></div>'+
     '<div class="stat"><span>عمولته</span><b>'+esc(p.commission||0)+' ج.م لكل توصيل</b></div>'+
+    breakdown+
     '<div style="font-weight:700;margin:12px 0 4px">متأخر</div>'+
     '<div class="stat" style="background:#fdeaea;border-color:#f3c9c9"><span style="color:#a12020">'+slowCount+' توصيل أطول من '+slowLimit+' دقيقة</span></div>'+
     (slow||'<div class="hint">مفيش توصيلات متأخرة.</div>')+
+    '<div style="font-weight:700;margin:12px 0 4px">التقييمات</div>'+
+    (ratingsList||'<div class="hint">مفيش تقييمات لسه.</div>')+
     '</div>';
 }
 function personCard(p,kind){
