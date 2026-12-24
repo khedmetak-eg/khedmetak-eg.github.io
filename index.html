@@ -2152,7 +2152,15 @@ $("subRepBtn").onclick=()=>showSub("reports");
 $("subSetBtn").onclick=()=>showSub("settings");
 
 /* ---------- boot ---------- */
+function logVisit(){
+  try{
+    if(sessionStorage.getItem("kh_visit"))return;
+    sessionStorage.setItem("kh_visit","1");
+    fetch(SB+"/rest/v1/rpc/log_visit",{method:"POST",headers:{"apikey":KEY,"Content-Type":"application/json"},body:"{}"}).catch(function(){});
+  }catch(e){}
+}
 (async function boot(){
+  logVisit();
   loadSess();
   setAuthMode("login");
   loadSupport();
