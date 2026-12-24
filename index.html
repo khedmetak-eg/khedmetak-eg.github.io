@@ -41,6 +41,13 @@ button.primary:disabled{opacity:.5}
 .s-delivering{background:#f3e8fd;color:#5c2a8a}.s-cancelled{background:#eef0ef;color:#5a625d}
 .khspin{width:14px;height:14px;border:2px solid #cfe9d9;border-top-color:#0f7b4f;border-radius:50%;display:inline-block;animation:khspin .8s linear infinite;vertical-align:middle}
 @keyframes khspin{to{transform:rotate(360deg)}}
+.drawer{position:fixed;top:0;bottom:0;right:0;width:300px;max-width:88vw;background:#fff;box-shadow:-8px 0 24px rgba(0,0,0,.14);transform:translateX(105%);transition:transform .22s ease;z-index:120;display:flex;flex-direction:column}
+.drawer.open{transform:translateX(0)}
+.drawerMask{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:110;display:none}
+.drawerMask.open{display:block}
+.drawerHead{padding:14px;font-weight:700;border-bottom:1px solid #e3e8e4;display:flex;justify-content:space-between;align-items:center}
+.drawerBody{padding:12px;overflow:auto;flex:1}
+.drow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #eef1ef;font-size:14px;cursor:pointer}
 @keyframes khflash{0%{background:#fff8d6;border-color:#e8d98a}70%{background:#fff8d6;border-color:#e8d98a}100%{background:#fff;border-color:#e3e8e4}}
 .khflash{animation:khflash 1.8s ease-out 1}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -69,7 +76,12 @@ button.primary:disabled{opacity:.5}
 </style>
 </head>
 <body>
-<header><h1>خدمتك</h1><div id="who"><span id="whoName"></span><button id="logoutBtn">خروج</button></div></header>
+<header><h1>خدمتك</h1><div id="who"><button id="drawerBtn" onclick="openDrawer()" style="margin-inline-end:6px">☰</button><span id="whoName"></span><button id="logoutBtn">خروج</button></div></header>
+<div class="drawerMask" id="drawerMask" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawerHead"><span>الحساب</span><button type="button" onclick="closeDrawer()">×</button></div>
+  <div class="drawerBody" id="drawerBody"></div>
+</div>
 <nav>
   <button id="tabOrder" class="on">اطلب أوردر</button>
   <button id="tabMine">أوردراتي</button>
@@ -466,6 +478,95 @@ $("logoutBtn").onclick=async()=>{
 };
 $("mineGoLogin").onclick=()=>{showTab("order");};
 
+/* ---------- account drawer ---------- */
+let DRAWER="home";
+function openDrawer(){DRAWER="home";renderDrawer();$("drawerMask").classList.add("open");$("drawer").classList.add("open");}
+function closeDrawer(){const m=$("drawerMask"),d=$("drawer");if(m)m.classList.remove("open");if(d)d.classList.remove("open");}
+function drawerMsg(t,ok){const m=$("dmsg");if(!m)return;m.className="msg "+(ok?"ok":"err");m.textContent=t;}
+function renderDrawer(){
+  const b=$("drawerBody");if(!b)return;
+  const u=sessUser();
+  const name=(PROFILE&&PROFILE.name)||u.name||"";
+  const phone=(PROFILE&&PROFILE.phone)||u.phone||"";
+  if(DRAWER==="name"){
+    b.innerHTML='<div style="font-weight:700;margin-bottom:8px">الاسم</div>'+
+      '<input id="dname" value="'+esc(name)+'">'+
+      '<div class="row" style="margin-top:8px"><button class="primary" onclick="saveName()">حفظ</button><button type="button" onclick="DRAWER=\'home\';renderDrawer()">رجوع</button></div>'+
+      '<div class="msg" id="dmsg"></div>';
+    return;
+  }
+  if(DRAWER==="phone"){
+    b.innerHTML='<div style="font-weight:700;margin-bottom:8px">رقم التليفون</div>'+
+      '<input id="dphone" inputmode="tel" value="'+esc(phone)+'">'+
+      '<div class="row" style="margin-top:8px"><button class="primary" onclick="savePhone()">حفظ</button><button type="button" onclick="DRAWER=\'home\';renderDrawer()">رجوع</button></div>'+
+      '<div class="msg" id="dmsg"></div>';
+    return;
+  }
+  if(DRAWER==="pass"){
+    b.innerHTML='<div style="font-weight:700;margin-bottom:8px">تغيير كلمة المرور</div>'+
+      '<label>كلمة المرور الجديدة</label><input id="dpass1" type="password" placeholder="6 حروف أو أرقام على الأقل">'+
+      '<label>تأكيد كلمة المرور</label><input id="dpass2" type="password">'+
+      '<div class="row" style="margin-top:8px"><button class="primary" onclick="savePass()">حفظ</button><button type="button" onclick="DRAWER=\'home\';renderDrawer()">رجوع</button></div>'+
+      '<div class="msg" id="dmsg"></div>';
+    return;
+  }
+  b.innerHTML=
+    '<div class="drow" onclick="DRAWER=\'name\';renderDrawer()"><span>الاسم</span><b>'+esc(name||"—")+'</b></div>'+
+    '<div class="drow" onclick="DRAWER=\'phone\';renderDrawer()"><span>رقم التليفون</span><b>'+esc(phone||"—")+'</b></div>'+
+    '<div class="drow" onclick="DRAWER=\'pass\';renderDrawer()"><span>تغيير كلمة المرور</span><b>›</b></div>'+
+    '<div style="margin-top:16px"><button class="primary" onclick="closeDrawer();document.getElementById(\'logoutBtn\').click()">خروج</button></div>'+
+    '<div class="msg" id="dmsg"></div>';
+}
+async function saveName(){
+  const v=$("dname").value.trim();
+  if(!v){drawerMsg("اكتب الاسم.");return;}
+  try{
+    await srpc("update_my_profile",{p_name:v});
+    if(PROFILE)PROFILE.name=v;
+    const u=sessUser();
+    saveSess(Object.assign({},SESS,{user:{name:v,phone:u.phone||""}}));
+    saveProf({role:curRole(),name:v,phone:u.phone||""});
+    if($("whoName"))$("whoName").textContent=v;
+    drawerMsg("اتحفظ الاسم.",true);
+    DRAWER="home";setTimeout(renderDrawer,700);
+  }catch(e){drawerMsg("مش قادر أحفظ الاسم، جرب تاني.");}
+}
+async function savePhone(){
+  const v=normPhone($("dphone").value);
+  if(!/^01\d{9}$/.test(v)){drawerMsg("الرقم لازم 11 رقم ويبدأ بـ 01.");return;}
+  try{
+    await srpc("update_my_profile",{p_phone:v});
+    if(PROFILE)PROFILE.phone=v;
+    const u=sessUser();
+    saveSess(Object.assign({},SESS,{user:{name:u.name||"",phone:v}}));
+    saveProf({role:curRole(),name:u.name||"",phone:v});
+    drawerMsg("اتحفظ الرقم. الرقم الجديد ده بقى رقم الدخول بتاعك — سجّل بيه المرة الجاية.",true);
+    setTimeout(function(){DRAWER="home";renderDrawer();},1200);
+  }catch(e){
+    const t=String(e);
+    if(t.indexOf("phone_taken")>-1)drawerMsg("الرقم ده مستخدم بالفعل.");
+    else if(t.indexOf("bad_phone")>-1)drawerMsg("الرقم مش صحيح.");
+    else drawerMsg("مش قادر أحفظ الرقم، جرب تاني.");
+  }
+}
+async function savePass(){
+  const p1=$("dpass1").value,p2=$("dpass2").value;
+  if(!p1||p1.length<6){drawerMsg("الباسورد لازم 6 حروف أو أرقام على الأقل.");return;}
+  if(p1!==p2){drawerMsg("الباسوردين مش متطابقين.");return;}
+  try{
+    const tok=await ensureToken();
+    if(!tok)throw new Error("noauth");
+    const r=await fetch(SB+"/auth/v1/user",{method:"PUT",headers:{"apikey":KEY,"Authorization":"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify({password:p1})});
+    if(!r.ok)throw new Error("fail");
+    try{await srpc("log_account_event",{p_kind:"password"});}catch(e){}
+    $("dpass1").value="";$("dpass2").value="";
+    drawerMsg("اتغيرت كلمة المرور. استخدمها المرة الجاية.",true);
+  }catch(e){drawerMsg("مش قادر أغير كلمة المرور، جرب تاني.");}
+}
+async function logUserEvent(id,kind,detail){
+  try{await srpc("log_user_event",{p_user:id,p_kind:kind,p_detail:detail||null});}catch(e){}
+}
+
 /* ---------- role routing ---------- */
 let applying=false;
 const TZ="Africa/Cairo";
@@ -547,6 +648,7 @@ async function banUser(id,kind){
   }
   try{
     await srpc("staff_ban",{p_user:id,p_kind:kind,p_minutes:minutes});
+    await logUserEvent(id,kind==="clear"?"unban":"ban",kind==="orders"?"من الطلبات":(kind==="account"?"إيقاف الحساب":"رفع الحظر"));
     toast(kind==="clear"?"اترفع الحظر.":"اتحدّث.");
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
@@ -1481,6 +1583,8 @@ function driverProfileHtml(p){
     (slow||'<div class="hint">مفيش توصيلات متأخرة.</div>')+
     '<div style="font-weight:700;margin:12px 0 4px">التقييمات</div>'+
     (ratingsList||'<div class="hint">مفيش تقييمات لسه.</div>')+
+    '<div style="font-weight:700;margin:14px 0 4px">حركة الحساب</div>'+
+    accountEventsHtml(p.account_events)+
     '</div>';
 }
 function personCard(p,kind){
@@ -1540,6 +1644,15 @@ async function openCustomerStatement(id){
     box.innerHTML=customerStatementHtml(s);
   }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب كشف الحساب.</div>';}
 }
+function evLabel(k){
+  return {name:"غيّر اسمه",phone:"غيّر رقمه",password:"غيّر كلمة المرور",temp_password:"تم تعيين باسورد مؤقت",role:"تغيّر دوره",ban:"اتحظر",unban:"اتحل الحظر",active:"اتغيرت حالة الحساب"}[k]||k;
+}
+function accountEventsHtml(list){
+  if(!list||!list.length)return '<div class="hint">مفيش حركة على الحساب.</div>';
+  return list.map(function(e){
+    return '<div class="row" style="justify-content:space-between;font-size:13px;margin-top:4px"><span>'+esc(evLabel(e.kind))+(e.detail?(' — '+esc(e.detail)):'')+'</span><span class="hint">'+esc(fmtDate(e.at))+'</span></div>';
+  }).join("");
+}
 function customerStatementHtml(s){
   const joined=(function(){
     const c=(CUSTOMERS||[]).find(function(x){return x.id===s.user_id;});
@@ -1577,6 +1690,8 @@ function customerStatementHtml(s){
     (ban?('<div class="adminnote" style="background:#fdeaea;border-color:#f3c9c9;color:#a12020">'+esc(ban)+'</div>'):"")+
     '<div style="font-weight:700;margin:12px 0 4px">الطلبات</div>'+
     (orders||'<div class="hint">مفيش طلبات.</div>')+
+    '<div style="font-weight:700;margin:14px 0 4px">حركة الحساب</div>'+
+    accountEventsHtml(s.account_events)+
     '</div>';
 }
 async function renderCustomers(){
@@ -1603,14 +1718,22 @@ async function renderCustomers(){
   }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب العملاء.</div>';}
 }
 async function quickRole(id,role){
-  try{await srpc("staff_set_role",{p_user:id,p_role:role});toast("اتحدّث الدور.");}
+  try{
+    await srpc("staff_set_role",{p_user:id,p_role:role});
+    await logUserEvent(id,"role",role==="employee"?"مندوب":"أدمن");
+    toast("اتحدّث الدور.");
+  }
   catch(e){toast("مش قادر أغير الدور — المالك بس اللي بيغيّر الأدوار.");return;}
   if($("subCust").style.display!=="none")renderCustomers();
   if($("subStaff").style.display!=="none")renderPeople();
 }
 async function setRole(id){
   const sel=$("role-"+id);const role=sel?sel.value:"";
-  try{await srpc("staff_set_role",{p_user:id,p_role:role});toast("اتحدّث الدور.");renderPeople();}
+  try{
+    await srpc("staff_set_role",{p_user:id,p_role:role});
+    await logUserEvent(id,"role",role==="employee"?"مندوب":(role==="admin"?"أدمن":"عميل"));
+    toast("اتحدّث الدور.");renderPeople();
+  }
   catch(e){toast("مش قادر أغير الدور — المالك بس اللي بيغيّر الأدوار.");}
 }
 async function setComm(id){
@@ -1630,6 +1753,7 @@ async function resetPw(id,phone,name){
     const r=await fetch(SB+"/functions/v1/admin-reset",{method:"POST",headers:tokHeaders(tok),body:JSON.stringify({user_id:id})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.password)throw new Error("fail");
+    await logUserEvent(id,"temp_password","باسورد مؤقت");
     const msg="أهلاً "+(name||"")+"، ده باسورد مؤقت لحسابك على خدمتك: "+j.password+" — غيّره بعد ما تدخل.";
     if(box){
       box.style.display="block";
