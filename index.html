@@ -2590,7 +2590,8 @@ async function loadSettings(){
       if(j&&j.support_whatsapp===undefined)j=null;
     }
     if((!j||!Object.keys(j).length)&&pin)j=await rpc("owner_settings",{p_pin:pin});
-    $("supPhone").value=(j&&j.support_whatsapp)||"";
+    if(j&&j.support_whatsapp!==undefined)$("supPhone").value=j.support_whatsapp||"";
+    else if(!own)$("supPhone").value="";
     if($("lateMins"))$("lateMins").value=(j&&j.late_minutes)||45;
   }catch(e){}
   await loadAreas();
