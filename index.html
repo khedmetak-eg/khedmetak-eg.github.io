@@ -707,10 +707,26 @@ function serviceIdByName(name){
 let PICK=null,PICK_SEQ=0;
 function geoErrText(e){
   const c=e&&e.code;
-  if(c===1)return "الموقع مرفوض للصفحة دي، افتح إذن الموقع من إعدادات كروم.";
-  if(c===2)return "الموقع (GPS) مقفول من الموبايل، افتحه وجرب تاني.";
+  if(c===1)return "الصفحة مش مسموح لها بالموقع.";
+  if(c===2)return "الموقع مقفول من الموبايل.";
   if(c===3)return "خد وقت، جرب تاني.";
   return "مش قادر أجيب موقعك، جرب تاني أو استخدم لينك جوجل مابس تحت.";
+}
+function geoNotice(e){
+  const c=e&&e.code;
+  if(c!==1&&c!==2)return null;
+  const head=(c===1)?"الصفحة مش مسموح لها بالموقع":"الموقع مقفول من الموبايل";
+  const steps=(c===1)
+    ? ["دوس على علامة القفل اللي جنب اللينك فوق.","اختار الأذونات، وبعدها الموقع.","اختار سماح، وبعدها دوس جرب تاني."]
+    : ["اسحب من فوق في الموبايل وشغّل زرار الموقع.","أو افتح الإعدادات ثم الموقع وشغّله.","ارجع للتطبيق ودوس جرب تاني."];
+  const li=steps.map(function(t){return '<li style="margin-bottom:4px">'+esc(t)+'</li>';}).join("");
+  return '<div class="adminnote" style="background:#fdf0e3;border-color:#f3d9bd;color:#8a5a12">'+
+    '<div style="font-weight:700;margin-bottom:6px">'+head+'</div>'+
+    '<ol style="margin:0 0 8px 16px;padding:0;font-size:13px;line-height:1.7">'+li+'</ol>'+
+    '<div class="row"><button type="button" onclick="pickLocation()">جرب تاني</button>'+
+    '<a href="https://maps.google.com/" style="'+waStyle+'">افتح جوجل مابس</a></div>'+
+    '<div class="hint" style="margin-top:6px">وبعد ما تنسخ لينك المكان أو إحداثياته، الزقهم في الخانة تحت.</div>'+
+    '</div>';
 }
 function showPick(){
   const box=$("locBox");
@@ -732,7 +748,9 @@ function pickLocation(){
   },function(err){
     if(seq!==PICK_SEQ)return;
     box.style.display="block";
-    box.textContent=geoErrText(err);
+    const notice=geoNotice(err);
+    if(notice){box.innerHTML=notice;}
+    else{box.innerHTML='<div style="color:#8a5a12">'+esc(geoErrText(err))+'</div><div class="row" style="margin-top:6px"><button type="button" onclick="pickLocation()">جرب تاني</button></div>';}
   },{enableHighAccuracy:true,timeout:25000,maximumAge:60000});
 }
 function cancelPick(){
@@ -759,7 +777,13 @@ function useMapLink(){
   const box=$("locBox");
   if(!v){toast("الصق لينك المكان الأول.");return;}
   const c=parseCoords(v);
-  if(!c){if(box){box.style.display="block";box.textContent="اللينك مش فيه إحداثيات. افتح المكان في جوجل مابس، دوس مشاركة وانسخ اللينك.";}return;}
+  if(!c){
+    if(box){
+      box.style.display="block";
+      box.innerHTML='<div class="adminnote" style="background:#fdf0e3;border-color:#f3d9bd;color:#8a5a12"><div style="font-weight:700;margin-bottom:6px">اللينك مش فيه إحداثيات</div><div style="font-size:13px;line-height:1.7">افتح المكان في جوجل مابس، دوس مطوّل عليه وانسخ الإحداثيات زي 31.0409, 31.3785، والزقهم هنا.</div></div>';
+    }
+    return;
+  }
   PICK={lat:c.lat,lng:c.lng};
   showPick();
   toast("اتحدد الموقع من اللينك.");
