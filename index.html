@@ -174,6 +174,11 @@ button.primary:disabled{opacity:.5}
       <div id="shopWrap" style="display:none"><label>اسم المحل</label><input id="shopName"></div>
       <label>تفاصيل الطلب</label><textarea id="details" placeholder="اكتب الطلب بالتفصيل"></textarea>
       <label>ملاحظات (اختياري)</label><input id="notes">
+      <div id="couponWrap" style="display:none">
+        <label>كود خصم (اختياري)</label>
+        <div class="inline"><input id="coupon" placeholder="اكتب الكود"><button type="button" id="couponBtn" style="max-width:120px">تطبيق</button></div>
+        <div class="hint" id="couponMsg"></div>
+      </div>
       <div id="schedWrap" style="display:none">
         <label>وقت التسليم (اختياري)</label>
         <input type="datetime-local" id="schedAt">
@@ -334,6 +339,16 @@ button.primary:disabled{opacity:.5}
         <label>منطقة جديدة</label>
         <div style="display:flex;gap:8px"><input id="newArea" placeholder="اسم المنطقة"><input id="newFee" inputmode="numeric" placeholder="السعر" style="max-width:110px"></div>
         <button class="primary" id="addAreaBtn" style="padding:10px;font-size:14px">أضف منطقة</button>
+      </div>
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px">كوبونات الخصم</div>
+        <div class="hint">الخصم بيتحسب على سعر التوصيل. لو الخصم أكبر من التوصيل، التوصيل يبقى صفر.</div>
+        <div id="couponsBox" style="margin-top:8px"></div>
+        <label style="margin-top:10px">كود جديد</label>
+        <div class="inline"><input id="coupCode" placeholder="WELCOME10" style="text-transform:uppercase"><select id="coupKind" style="max-width:130px"><option value="amount">مبلغ ثابت</option><option value="percent">نسبة %</option></select><input id="coupValue" inputmode="decimal" placeholder="القيمة" style="max-width:110px"></div>
+        <div class="inline" style="margin-top:6px"><input id="coupMax" inputmode="numeric" placeholder="أقصى عدد استعمال (اختياري)"><input id="coupExp" type="date"></div>
+        <button class="primary" id="coupAddBtn" style="padding:10px;font-size:14px">أضف الكوبون</button>
+        <div class="msg" id="couponAdmMsg"></div>
       </div>
     </div>
   </div>
@@ -921,10 +936,12 @@ async function probeCaps(){
   try{await srpc("staff_presence",{});CAP.presence=true;}catch(e){CAP.presence=false;}
   try{const sv=await srpc("service_account_ids",{});SERVICE_IDS=Array.isArray(sv)?sv:[];CAP.service=true;}catch(e){CAP.service=false;SERVICE_IDS=[];}
   try{await srpc("order_track",{p_code:"__probe__"});CAP.track=true;}catch(e){CAP.track=(String(e).indexOf("unauthorized")<0&&String(e).indexOf("noauth")<0&&String(e).indexOf("PGRST")<0);}
+  try{await srpc("coupon_check",{p_code:"__probe__",p_fee:0});CAP.coupon=true;}catch(e){CAP.coupon=String(e).indexOf("coupon_not_found")>-1;}
   try{CAP.primary=await srpc("am_i_primary",{})===true;}catch(e){CAP.primary=false;}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
   const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
+  const cw=$("couponWrap");if(cw)cw.style.display=CAP.coupon?"block":"none";
   renderAddrSel();
 }
 function renderAddrSel(){
@@ -972,6 +989,7 @@ function invoiceText(o){
   if(o.shop_name)L.push("المحل: "+o.shop_name);
   if(o.details)L.push("التفاصيل: "+o.details);
   L.push("الحالة: "+st(o.status));
+  if(o.discount)L.push("خصم"+(o.coupon_code?(" ("+o.coupon_code+")"):"")+": -"+o.discount+" ج.م");
   L.push("سعر التوصيل: "+(o.delivery_fee!=null?o.delivery_fee:0)+" ج.م");
   return L.join("\n");
 }
@@ -995,6 +1013,7 @@ function openInvoice(oid){
   }).join("");
   $("invCard").innerHTML='<div class="invHead"><b>فاتورة خدمتك</b><button type="button" onclick="closeInvoice()">×</button></div>'+
     rows+
+    (o.discount?'<div class="invRow"><span>خصم'+(o.coupon_code?(' ('+esc(o.coupon_code)+')'):'')+'</span><b>-'+esc(o.discount)+' ج.م</b></div>':'')+
     '<div class="invTotal"><span>سعر التوصيل</span><b>'+(o.delivery_fee!=null?esc(o.delivery_fee):0)+' ج.م</b></div>'+
     '<div class="row" style="margin-top:12px">'+
       '<button type="button" onclick="copyInvoice()">نسخ الفاتورة</button>'+
@@ -1384,6 +1403,87 @@ function reorderAt(i){
   showTab("order");
   toast("اتملى الفورم من طلب "+(o.code||"")+" — راجعه ودوس أكد الطلب.");
 }
+/* ---------- كوبونات الخصم ---------- */
+function couponFeeNow(){
+  const a=(AREAS||[]).find(function(x){return String(x.id)===$("area").value;});
+  return a?Number(a.fee||0):0;
+}
+async function couponPreview(){
+  const m=$("couponMsg");if(!m)return;
+  const v=$("coupon")?$("coupon").value.trim():"";
+  m.className="hint";m.style.color="";
+  if(!v){m.textContent="";return;}
+  if(!CAP.coupon){m.textContent="كود الخصم مش متاح دلوقتي.";return;}
+  const fee=couponFeeNow();
+  try{
+    const r=await srpc("coupon_check",{p_code:v,p_fee:fee});
+    const d=Number(r&&r.discount)||0;
+    m.style.color="#0f6b46";
+    m.textContent="الخصم: "+money(d)+(fee>0?(" — التوصيل هيبقى "+money(Math.max(0,fee-d))):"");
+  }catch(e){
+    const t=String(e);m.style.color="#a12020";
+    if(t.indexOf("coupon_not_found")>-1)m.textContent="الكود مش موجود.";
+    else if(t.indexOf("coupon_inactive")>-1)m.textContent="الكود مش شغال دلوقتي.";
+    else if(t.indexOf("coupon_expired")>-1)m.textContent="الكود انتهت مدته.";
+    else if(t.indexOf("coupon_used_up")>-1)m.textContent="الكود خلص عدد مرات استعماله.";
+    else m.textContent="مش قادر أتأكد من الكود، جرب تاني.";
+  }
+}
+let COUPONS=[];
+async function loadCoupons(){
+  if(!$("couponsBox"))return;
+  try{COUPONS=await srpc("owner_coupons",{})||[];}catch(e){COUPONS=[];}
+  renderCoupons();
+}
+function couponValAr(k,v){return k==="percent"?(v+"%"):(v+" ج.م");}
+function renderCoupons(){
+  const box=$("couponsBox");if(!box)return;
+  if(!COUPONS.length){box.innerHTML='<div class="hint">مفيش كوبونات لسه.</div>';return;}
+  box.innerHTML=COUPONS.map(function(c){
+    const used=(c.uses||0)+(c.max_uses?(" / "+c.max_uses):"");
+    const exp=c.expires_at?(" · ينتهي "+fmtDate(c.expires_at)):"";
+    return '<div class="adminnote" style="margin-bottom:6px">'+
+      '<div style="font-weight:700">'+esc(c.code)+' — خصم '+esc(couponValAr(c.kind,c.value))+(c.active?'':' · متوقف')+'</div>'+
+      '<div style="font-size:13px">استُعمل '+esc(used)+esc(exp)+'</div>'+
+      '<div class="row" style="margin-top:6px">'+
+        '<button type="button" onclick="toggleCoupon('+Number(c.id)+','+(c.active?'false':'true')+')">'+(c.active?'إيقاف':'تشغيل')+'</button>'+
+        '<button type="button" onclick="delCoupon('+Number(c.id)+',\''+esc(c.code)+'\')">حذف</button>'+
+      '</div></div>';
+  }).join("");
+}
+async function toggleCoupon(id,active){
+  try{await srpc("owner_set_coupon_active",{p_id:id,p_active:!!active});await loadCoupons();toast(active?"الكوبون اشتغل.":"الكوبون اتوقف.");}
+  catch(e){toast("مش قادر أغيّر الكوبون.");}
+}
+let pendingDelCoupon=null;
+function delCoupon(id,code){
+  if(pendingDelCoupon!==id){pendingDelCoupon=id;toast("دوس حذف تاني عشان تأكد حذف الكوبون "+code+".");setTimeout(function(){pendingDelCoupon=null;},5000);return;}
+  pendingDelCoupon=null;
+  srpc("owner_delete_coupon",{p_id:id}).then(loadCoupons).catch(function(){toast("مش قادر أحذف الكوبون.");});
+}
+async function addCoupon(){
+  const m=$("couponAdmMsg");m.className="msg";
+  const code=($("coupCode").value||"").trim().toUpperCase();
+  const kind=$("coupKind").value;
+  const val=Number($("coupValue").value);
+  const maxu=$("coupMax").value.trim()?Math.round(Number($("coupMax").value)):null;
+  const exp=$("coupExp").value?new Date($("coupExp").value+"T23:59:59").toISOString():null;
+  if(!code||code.length<3){m.className="msg err";m.textContent="اكتب كود من 3 حروف على الأقل.";return;}
+  if(!val||val<=0){m.className="msg err";m.textContent="اكتب قيمة خصم أكبر من صفر.";return;}
+  if(kind==="percent"&&val>100){m.className="msg err";m.textContent="النسبة لازم تكون 100 أو أقل.";return;}
+  $("coupAddBtn").disabled=true;
+  try{
+    await srpc("owner_add_coupon",{p_code:code,p_kind:kind,p_value:val,p_max_uses:maxu,p_expires:exp});
+    $("coupCode").value="";$("coupValue").value="";$("coupMax").value="";$("coupExp").value="";
+    m.className="msg ok";m.textContent="الكوبون اتضاف.";
+    await loadCoupons();
+  }catch(e){
+    const t=String(e);
+    m.className="msg err";
+    m.textContent=(t.indexOf("23505")>-1||t.indexOf("duplicate")>-1)?"الكود ده موجود بالفعل.":"مش قادر أضيف الكوبون.";
+  }
+  $("coupAddBtn").disabled=false;
+}
 function saveLastOrder(){
   try{
     localStorage.setItem("kh_last",JSON.stringify({
@@ -1406,6 +1506,8 @@ function restoreLastOrder(){
     if(l.name&&$("name")&&!$("name").value)$("name").value=l.name;
   }catch(e){}
 }
+if($("couponBtn"))$("couponBtn").onclick=couponPreview;
+if($("coupAddBtn"))$("coupAddBtn").onclick=addCoupon;
 $("submitBtn").onclick=async()=>{
   const m=$("msg");m.className="msg";
   if(isBlocked()){m.className="msg err";m.textContent=banText();return;}
@@ -1422,9 +1524,15 @@ $("submitBtn").onclick=async()=>{
       try{await srpc("set_order_schedule",{p_code:code,p_when:new Date(when).toISOString()});}catch(e){}
     }
     if($("schedAt"))$("schedAt").value="";
+    let disc=0,cused="",cfail=false;
+    const cpv=$("coupon")?$("coupon").value.trim():"";
+    if(cpv&&CAP.coupon){
+      try{const cr=await srpc("apply_coupon",{p_code:cpv,p_order_code:code});disc=Number(cr&&cr.discount)||0;cused=(cr&&cr.code)||cpv;}catch(e){cfail=true;}
+    }
     saveLastOrder();
-    m.className="msg ok";m.textContent="تم استلام طلبك — كود الطلب "+code;
-    ["name","phone","landline","address","details","notes","shopName"].forEach(i=>$(i).value="");$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";clearPick();
+    m.className="msg ok";
+    m.textContent="تم استلام طلبك — كود الطلب "+code+(disc>0?(" — خصم "+money(disc)+" بكود "+cused):"")+(cfail?" — كود الخصم مش متاح، الطلب اتعمل بالسعر الأصلي":"");
+    ["name","phone","landline","address","details","notes","shopName","coupon"].forEach(i=>{if($(i))$(i).value="";});$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";if($("couponMsg"))$("couponMsg").textContent="";clearPick();
     const u=sessUser();if(u.name)$("name").value=u.name;if(u.phone)$("phone").value=u.phone;
   }catch(e){
     const t=String(e);
@@ -1515,7 +1623,7 @@ async function renderMine(quiet){
         ${area?`<p>المنطقة: ${esc(area)}</p>`:""}
         ${svc?`<p>الخدمة: ${esc(svc)}</p>`:""}
         ${o.details?`<p>${esc(o.details)}</p>`:""}
-        <p>توصيل ${esc(o.delivery_fee)} ج.م</p>
+        <p>توصيل ${esc(o.delivery_fee)} ج.م${o.discount?` · خصم ${esc(o.discount)} ج.م${o.coupon_code?` (${esc(o.coupon_code)})`:""}`:""}</p>
         ${driverBlock}
         ${o.status==="cancelled"?`<div class="adminnote" style="background:#eef0ef;border-color:#d8ddda;color:#5a625d">الطلب ده اتلغى.</div>`:""}
         ${cancelBlock(o)}
@@ -2468,6 +2576,7 @@ async function loadSettings(){
     if($("lateMins"))$("lateMins").value=(j&&j.late_minutes)||45;
   }catch(e){}
   await loadAreas();
+  await loadCoupons();
 }
 $("saveSupBtn").onclick=async()=>{
   const m=$("setMsg");m.className="msg";
