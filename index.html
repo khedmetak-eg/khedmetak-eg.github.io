@@ -508,6 +508,15 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
     </div>
 
     <div id="subSet" style="display:none">
+      <div class="card" id="siteOpenCard" style="display:none">
+        <div style="font-weight:700;margin-bottom:10px">حالة الموقع</div>
+        <div class="inline" style="justify-content:space-between;align-items:center;gap:10px">
+          <div id="siteOpenLabel" style="font-weight:700">الموقع مفتوح</div>
+          <button class="primary" id="siteOpenBtn" style="margin-top:0;min-width:130px">إيقاف الموقع</button>
+        </div>
+        <div class="hint">لما توقفه، كل الزوار والعملاء والمندوبين يشوفوا شاشة «الموقع موقوف مؤقتًا»، والطلبات بتترفض من السيرفر. المالك بس بيفضل شايف الموقع.</div>
+        <div class="msg" id="siteOpenMsg"></div>
+      </div>
       <div class="card" id="pinUnlock" style="display:none">
         <div style="font-weight:700;margin-bottom:6px">كلمة سر المالك</div>
         <div class="hint">اكتبها مرة واحدة عشان تعدّل الإعدادات والمناطق من الجهاز ده.</div>
@@ -1928,6 +1937,7 @@ $("submitBtn").onclick=async()=>{
     if(t.indexOf("noauth")>-1){m.textContent="لازم تسجل دخول الأول عشان تطلب.";applyRole();}
     else if(t.indexOf("banned_from_orders")>-1){m.textContent=orderBanText();refreshMe().then(applyRole);}
     else if(t.indexOf("account_suspended")>-1){m.textContent="حسابك موقوف. كلّم الدعم.";refreshMe().then(applyRole);}
+    else if(t.indexOf("site_closed")>-1){m.textContent="الموقع موقوف مؤقتًا — هنرجع نستقبل طلباتك قريب جدًا.";}
     else m.textContent="حصلت مشكلة، جرب تاني.";
   }
   $("submitBtn").disabled=false;
@@ -3251,5 +3261,80 @@ function logVisit(){
 })();
 </script>
 <script>try{AREAS=[{"id": 4, "name": "ميت الكرماء", "fee": 20}];$("areaList").innerHTML=AREAS.map(a=>`<span class="area-chip">${a.name} — <b>${a.fee} ج.م</b></span>`).join(" ");$("area").innerHTML='<option value="">اختار المنطقة</option>'+AREAS.map(a=>`<option value="${a.id}">${a.name}</option>`).join("");$("service").innerHTML='<option value="">اختار الخدمة</option>'+[{"id": 1, "name": "سوبر ماركت وبقالة"}, {"id": 2, "name": "تسوق من السوق"}, {"id": 3, "name": "خضار وفاكهة"}, {"id": 4, "name": "طلبات عاجلة"}, {"id": 5, "name": "مطاعم وأكل بيتي"}, {"id": 6, "name": "مشاوير منزلية"}, {"id": 7, "name": "طلبات تسوق أخرى"}, {"id": 8, "name": "صيدليات"}, {"id": 9, "name": "محلات مكسرات وتسالي"}].map(x=>`<option value="${x.id}">${x.name}</option>`).join("");}catch(e){}</script>
+
+<script>
+/* ===== مفتاح إيقاف الموقع (kill switch) ===== */
+var SITE_OPEN=true, SITE_KNOWN=false, OWNER_PEEK=false, SITE_TIMER=null;
+(function(){
+  var ov=document.createElement("div");
+  ov.id="maintView";
+  ov.setAttribute("style","display:none;position:fixed;inset:0;z-index:99999;background:linear-gradient(160deg,#fb923c 0%,#f97316 45%,#c2410c 100%);align-items:center;justify-content:center;padding:22px;direction:rtl");
+  ov.innerHTML='<div style="max-width:390px;width:100%;background:#fff;border-radius:24px;padding:30px 22px;text-align:center;box-shadow:0 20px 46px rgba(124,45,18,.28)">'
+    +'<div style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:18px">'
+    +'<span class="brandMark" style="width:44px;height:44px;font-size:20px;display:inline-flex;align-items:center;justify-content:center">خ</span>'
+    +'<span style="font-size:24px;font-weight:800;color:#c2410c">خدمتك</span></div>'
+    +'<div style="font-size:21px;font-weight:800;color:#1f2937;margin-bottom:12px">خدمتك موقوف مؤقتًا</div>'
+    +'<div style="font-size:15px;color:#4b5563;line-height:1.95">بنحسّن حاجات في الموقع وهنرجع نستقبل طلباتك قريب جدًا.</div>'
+    +'<div style="font-size:15px;color:#4b5563;line-height:1.95;margin-top:4px">شكرًا إنك مستنينا.</div>'
+    +'<button type="button" id="maintOwnerPeek" style="margin-top:22px;background:none;border:none;color:#c2410c;font-family:inherit;font-size:12.5px;text-decoration:underline;cursor:pointer;opacity:.85">دخول المالك</button>'
+    +'</div>';
+  document.body.appendChild(ov);
+  var bn=document.createElement("div");
+  bn.id="maintBanner";
+  bn.setAttribute("style","display:none;position:fixed;top:0;left:0;right:0;z-index:9998;background:#7c2d12;color:#fff;padding:9px 12px;font-size:13px;text-align:center;font-family:inherit");
+  bn.innerHTML='الموقع موقوف دلوقتي — الزوار والعملاء شايفين شاشة الإيقاف. <button id="maintReopen" type="button" style="margin-inline-start:8px;padding:5px 12px;border-radius:9px;border:none;background:#fff;color:#7c2d12;font-family:inherit;font-weight:800;cursor:pointer">افتح الموقع</button>';
+  document.body.appendChild(bn);
+  var pk=document.getElementById("maintOwnerPeek");
+  if(pk)pk.onclick=function(){OWNER_PEEK=true;paintSiteOpen();};
+  var ro=document.getElementById("maintReopen");
+  if(ro)ro.onclick=function(){setSiteOpen(true);};
+  var sb=document.getElementById("siteOpenBtn");
+  if(sb)sb.onclick=function(){setSiteOpen(!SITE_OPEN);};
+  setInterval(paintSiteOpen,1200);
+})();
+function siteIsOwner(){try{return typeof isOwnerNow==="function"&&isOwnerNow();}catch(e){return false;}}
+function paintSiteOpen(){
+  var ov=document.getElementById("maintView");
+  var owner=siteIsOwner();
+  var hide=!!(SITE_KNOWN&&!SITE_OPEN&&!owner&&!OWNER_PEEK);
+  if(ov){var d=hide?"flex":"none";if(ov.style.display!==d)ov.style.display=d;}
+  var bn=document.getElementById("maintBanner");
+  var showBn=!!(SITE_KNOWN&&!SITE_OPEN&&owner);
+  if(bn){var d2=showBn?"block":"none";if(bn.style.display!==d2)bn.style.display=d2;}
+  document.body.style.paddingTop=showBn?"42px":"";
+  var card=document.getElementById("siteOpenCard");
+  if(card){var d3=owner?"block":"none";if(card.style.display!==d3)card.style.display=d3;}
+  var lbl=document.getElementById("siteOpenLabel"),btn=document.getElementById("siteOpenBtn");
+  if(lbl)lbl.textContent=SITE_OPEN?"الموقع مفتوح":"الموقع موقوف";
+  if(btn)btn.textContent=SITE_OPEN?"إيقاف الموقع":"افتح الموقع";
+}
+function loadSiteOpen(){
+  try{
+    rpc("site_open_state",{}).then(function(v){
+      var open=(v===true||v==="true"||(v&&v.site_open_state===true));
+      SITE_OPEN=open;SITE_KNOWN=true;paintSiteOpen();
+    }).catch(function(){SITE_OPEN=true;SITE_KNOWN=true;paintSiteOpen();});
+  }catch(e){SITE_OPEN=true;SITE_KNOWN=true;paintSiteOpen();}
+}
+function setSiteOpen(target){
+  var msg=document.getElementById("siteOpenMsg");
+  var btn=document.getElementById("siteOpenBtn");
+  if(!target&&!confirm("هتقفل الموقع للزوار والعملاء. متأكد؟"))return;
+  if(btn)btn.disabled=true;
+  srpc("owner_set_site_open",{p_open:!!target}).then(function(){
+    SITE_OPEN=!!target;SITE_KNOWN=true;
+    if(msg){msg.className="msg ok";msg.textContent=target?"الموقع اتفتح.":"الموقع اتقفل — الزوار بيشوفوا شاشة الإيقاف.";}
+    paintSiteOpen();
+    if(btn)btn.disabled=false;
+  }).catch(function(e){
+    var t=String(e);
+    if(msg){msg.className="msg err";msg.textContent=(t.indexOf("unauthorized")>-1)?"ده للمالك بس.":"مش قادر أغير حالة الموقع، جرب تاني.";}
+    if(btn)btn.disabled=false;
+  });
+}
+loadSiteOpen();
+setInterval(loadSiteOpen,60000);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")loadSiteOpen();});
+</script>
 </body>
 </html>
