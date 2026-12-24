@@ -212,7 +212,8 @@ button.primary:disabled{opacity:.5}
     <div class="subtabs">
       <button id="subOrdersBtn" class="on">الطلبات</button>
       <button id="subStaffBtn">المندوبين</button>
-      <button id="subCustBtn">العملاء</button>
+      <button id="subCustBtn">الحسابات</button>
+      <button id="subLogBtn">السجل</button>
       <button id="subRepBtn">التقارير</button>
       <button id="subSetBtn">الإعدادات</button>
     </div>
@@ -252,8 +253,28 @@ button.primary:disabled{opacity:.5}
     </div>
 
     <div id="subCust" style="display:none">
-      <div class="card"><div class="hint">قايمة العملاء. من هنا تقدر تعمل باسورد مؤقت لأي عميل نسي باسورده.</div></div>
+      <div class="card">
+        <div class="hint">قايمة الحسابات. من هنا تقدر تعمل باسورد مؤقت لأي حساب نسي باسورده، وتدوّر برقم التليفون أو رقم الحساب (ID).</div>
+        <label style="margin-top:8px">بحث</label>
+        <input id="accSearch" placeholder="رقم التليفون أو رقم الحساب" oninput="filterAccounts()">
+        <div class="hint" id="accCount"></div>
+      </div>
       <div id="customersList"></div>
+    </div>
+
+    <div id="subLog" style="display:none">
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px">السجل — كل حركة على الموقع</div>
+        <div class="inline">
+          <div style="flex:1"><label style="margin-top:0">من</label><input type="date" id="logFrom"></div>
+          <div style="flex:1"><label style="margin-top:0">إلى</label><input type="date" id="logTo"></div>
+        </div>
+        <label>بحث بحساب أو طلب</label>
+        <input id="logSearch" placeholder="اسم، رقم، كود طلب" oninput="renderLog(true)">
+        <div class="row" style="margin-top:8px"><button type="button" onclick="renderLog()">اعرض</button></div>
+        <div class="hint" id="logCount"></div>
+      </div>
+      <div id="logList"></div>
     </div>
 
     <div id="subRep" style="display:none">
@@ -579,6 +600,7 @@ function renderDrawer(){
       '<div class="drow" onclick="DRAWER=\'name\';renderDrawer()"><span>الاسم</span><b>'+esc(name||"—")+'</b></div>'+
       '<div class="drow" onclick="DRAWER=\'phone\';renderDrawer()"><span>رقم التليفون</span><b>'+esc(phone||"—")+'</b></div>'+
       '<div class="drow" onclick="DRAWER=\'pass\';renderDrawer()"><span>تغيير كلمة المرور</span><b>›</b></div>'+
+      (CAP.pid&&MYPID?'<div class="drow" style="cursor:default"><span>رقم الحساب</span><b>'+esc(MYPID)+'</b></div>':"")+
     '</div>'+
     '<div class="dlogout"><button type="button" onclick="closeDrawer();doLogout()">تسجيل خروج</button></div>'+
     '<div class="msg" id="dmsg"></div>';
@@ -884,7 +906,8 @@ $("claimBtn").onclick=async()=>{
 };
 
 /* ---------- capabilities + addresses + invoice + complaints + schedule ---------- */
-const CAP={addr:false,comp:false,sched:false,notices:false};
+const CAP={addr:false,comp:false,sched:false,notices:false,pid:false,log:false};
+let MYPID=null,PIDMAP={};
 let CAP_PROBED=false;
 let ADDRS=[];
 async function probeCaps(){
@@ -892,6 +915,8 @@ async function probeCaps(){
   try{const a=await srpc("my_addresses",{});ADDRS=Array.isArray(a)?a:[];CAP.addr=true;}catch(e){CAP.addr=false;ADDRS=[];}
   try{await srpc("order_schedules_active",{});CAP.sched=true;}catch(e){CAP.sched=false;}
   try{await srpc("my_order_notices",{});CAP.notices=true;}catch(e){CAP.notices=false;}
+  try{MYPID=await srpc("my_public_id",{});CAP.pid=!!MYPID;}catch(e){CAP.pid=false;MYPID=null;}
+  try{await srpc("site_log_list",{p_limit:1});CAP.log=true;}catch(e){CAP.log=false;}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
   const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
@@ -2029,20 +2054,58 @@ function customerStatementHtml(s){
     accountEventsHtml(s.account_events)+
     '</div>';
 }
+async function loadPidMap(){
+  if(!CAP.pid)return;
+  try{PIDMAP=await srpc("staff_public_ids",{})||{};}catch(e){PIDMAP={};}
+}
+function filterAccounts(){
+  const q=($("accSearch")?$("accSearch").value:"").trim().toLowerCase();
+  const list=$("customersList");
+  if(!list)return;
+  const cards=[...list.querySelectorAll("[data-acc]")];
+  let shown=0;
+  cards.forEach(function(c){
+    const hay=c.getAttribute("data-acc").toLowerCase();
+    const ok=!q||hay.indexOf(q)>-1;
+    c.style.display=ok?"":"none";
+    if(ok)shown++;
+  });
+  const cnt=$("accCount");
+  if(cnt)cnt.textContent=q?("الظاهر: "+shown+" من "+cards.length):("الإجمالي: "+cards.length);
+}
+function pidOf(id){return PIDMAP[id]||"";}
+async function changePublicId(id,name){
+  if(!(PROFILE&&PROFILE.role==="owner")){toast("تغيير الرقم للمالك بس.");return;}
+  const cur=pidOf(id);
+  const v=prompt("رقم الحساب الجديد لـ "+(name||"")+"\n(3 إلى 20 حرف/رقم إنجليزي، ولو حابب شُرَط)",cur||"");
+  if(v===null)return;
+  try{
+    const out=await srpc("owner_set_public_id",{p_user:id,p_id:v});
+    toast("رقم الحساب بقى "+out);
+    await loadPidMap();renderCustomers();
+  }catch(e){
+    const t=String(e);
+    if(t.indexOf("id_taken")>-1)toast("الرقم ده مستخدم لحساب تاني.");
+    else if(t.indexOf("bad_id")>-1)toast("الرقم مش صحيح. 3 إلى 20 حرف إنجليزي أو رقم.");
+    else toast("مش قادر أغيّر الرقم.");
+  }
+}
 async function renderCustomers(){
   const box=$("customersList");
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
     const cs=await srpc("staff_list",{p_role:"customer"})||[];
     CUSTOMERS=cs;
-    box.innerHTML=cs.length?cs.map(p=>`<div class="card person">
+    await loadPidMap();
+    box.innerHTML=cs.length?cs.map(p=>`<div class="card person" data-acc="${esc((p.name||"")+" "+(p.phone||"")+" "+pidOf(p.id))}">
       <h3>${esc(p.name||"")}</h3>
-      <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}</p>
+      <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${pidOf(p.id)?" · ID: "+esc(pidOf(p.id)):""}</p>
       <p>انضم ${esc(fmtDate(p.created_at))}</p>
       <div class="row">
         <button onclick="quickRole('${p.id}','employee')">تعيين مندوب</button>
         <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
         <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
+        ${(PROFILE&&PROFILE.role==="owner")?`<button type="button" onclick="changePublicId('${p.id}','${esc(p.name||"")}')">تغيير الـ ID</button>`:""}
         ${deleteUserBtn(p)}
       </div>
       <div class="row" style="margin-top:8px"><button type="button" onclick="openCustomerStatement('${p.id}')">كشف الحساب</button></div>
@@ -2051,6 +2114,32 @@ async function renderCustomers(){
       <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
     </div>`).join(""):'<p class="hint">مفيش عملاء لسه.</p>';
   }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب العملاء.</div>';}
+}
+async function renderLog(quiet){
+  const list=$("logList");if(!list)return;
+  if(!CAP.log){list.innerHTML='<div class="card"><div class="hint">السجل مش متاح لسه — محتاج تحديث بسيط في الداتابيز.</div></div>';return;}
+  if(!$("logFrom").value){$("logFrom").value=todayISO();$("logTo").value=todayISO();}
+  if(!quiet)list.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
+  try{
+    const rows=await srpc("site_log_list",{p_from:$("logFrom").value,p_to:$("logTo").value,p_account:($("logSearch")?$("logSearch").value.trim():""),p_limit:200})||[];
+    const cnt=$("logCount");if(cnt)cnt.textContent="عدد الحركات: "+rows.length;
+    list.innerHTML=rows.length?rows.map(function(l){
+      return '<div class="card" style="padding:10px 12px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:13px">'+
+        '<b>'+esc(logLabel(l.action))+'</b><span style="color:#5a625d">'+esc(fmtDate(l.at))+'</span></div>'+
+        '<div style="font-size:13px;margin-top:4px">'+esc(l.actor||"—")+(l.role?" ("+esc(l.role)+")":"")+(l.target?" · "+esc(l.target):"")+'</div>'+
+        (l.detail?'<div class="hint" style="margin-top:2px">'+esc(l.detail)+'</div>':"")+
+      '</div>';
+    }).join(""):'<div class="card"><div class="hint">مفيش حركات في المدة دي.</div></div>';
+  }catch(e){list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب السجل.</div></div>';}
+}
+function logLabel(a){
+  const m={account_created:"حساب جديد",account_deleted:"حساب اتمسح",role_changed:"تغيّر دوره",id_changed:"تغيّر رقم الحساب",
+    phone_changed:"غيّر رقمه",name_changed:"غيّر اسمه",account_active:"حالة الحساب اتغيرت",driver_available:"حالة استلام المندوب",
+    account_ban:"حظر/فك حظر",order_created:"أوردر جديد",order_deleted:"أوردر اتمسح",order_assigned:"أوردر اتعيّن",
+    cash_handed:"كاش اتسلّم",complaint:"شكوى",sign_in:"دخول",order_new:"أوردر جديد",order_accepted:"أوردر مقبول",
+    order_assigned_s:"أوردر متعيّن",order_delivering:"قيد التوصيل",order_delivered:"تم التسليم",order_held:"أوردر معلّق",
+    order_rejected:"أوردر مرفوض",order_cancelled:"أوردر ملغي"};
+  return m[a]||a;
 }
 async function quickRole(id,role){
   try{
@@ -2400,8 +2489,8 @@ function deleteUserBtn(p){
 
 /* ---------- subtabs ---------- */
 function showSub(which){
-  const map={orders:"subOrders",staff:"subStaff",customers:"subCust",reports:"subRep",settings:"subSet"};
-  const btn={orders:"subOrdersBtn",staff:"subStaffBtn",customers:"subCustBtn",reports:"subRepBtn",settings:"subSetBtn"};
+  const map={orders:"subOrders",staff:"subStaff",customers:"subCust",log:"subLog",reports:"subRep",settings:"subSet"};
+  const btn={orders:"subOrdersBtn",staff:"subStaffBtn",customers:"subCustBtn",log:"subLogBtn",reports:"subRepBtn",settings:"subSetBtn"};
   Object.keys(map).forEach(k=>{
     $(map[k]).style.display=(k===which)?"block":"none";
     $(btn[k]).classList.toggle("on",k===which);
@@ -2409,12 +2498,14 @@ function showSub(which){
   if(which==="orders")renderStaffOrders();
   if(which==="staff")renderPeople();
   if(which==="customers")renderCustomers();
+  if(which==="log")renderLog();
   if(which==="reports"){if(!$("repFrom").value){$("repFrom").value=monthStartISO();$("repTo").value=todayISO();}loadReport();}
   if(which==="settings"){loadSettings();loadBans();}
 }
 $("subOrdersBtn").onclick=()=>showSub("orders");
 $("subStaffBtn").onclick=()=>showSub("staff");
 $("subCustBtn").onclick=()=>showSub("customers");
+$("subLogBtn").onclick=()=>showSub("log");
 $("subRepBtn").onclick=()=>showSub("reports");
 $("subSetBtn").onclick=()=>showSub("settings");
 
