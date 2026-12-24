@@ -1030,6 +1030,7 @@ async function probeCaps(){
   const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
   const cw=$("couponWrap");if(cw)cw.style.display=CAP.coupon?"block":"none";
   renderAddrSel();
+  paintVerifyCard();
 }
 function renderAddrSel(){
   const sel=$("addrSel");if(!sel)return;
