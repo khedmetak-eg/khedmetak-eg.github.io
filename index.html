@@ -520,6 +520,7 @@ function clearOrderForm(){
 }
 async function doLogout(){
   const tok=SESS&&SESS.access_token;
+  CAP_PROBED=false;CAP.addr=CAP.comp=CAP.sched=false;
   saveSess(null);PROFILE=null;clearProf();
   LASTROLE="";
   clearOrderForm();
@@ -792,6 +793,7 @@ function applyRoleNow(){
   const u=sessUser();
   $("whoName").textContent=u.name||u.phone||"";
   $("who").style.display="flex";
+  if(!CAP_PROBED){CAP_PROBED=true;probeCaps();}
   paintBan();
   if(isSuspended()){
     document.querySelector("nav").style.display="none";
@@ -883,6 +885,7 @@ $("claimBtn").onclick=async()=>{
 
 /* ---------- capabilities + addresses + invoice + complaints + schedule ---------- */
 const CAP={addr:false,comp:false,sched:false};
+let CAP_PROBED=false;
 let ADDRS=[];
 async function probeCaps(){
   if(!(SESS&&SESS.access_token))return;
