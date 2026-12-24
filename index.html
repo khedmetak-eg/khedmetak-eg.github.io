@@ -58,6 +58,8 @@ button.primary:disabled{opacity:.5}
 .tempbox input{font-family:monospace;font-size:16px;text-align:center;letter-spacing:1px;margin-top:6px}
 .banner{background:#fdeaea;color:#a12020;border-radius:10px;padding:10px;font-size:14px;margin-bottom:10px}
 .adminnote{background:#eef4ff;border:1px solid #cfe0ff;color:#1d3f7a;border-radius:10px;padding:9px;margin-top:8px;font-size:14px}
+.banbox{border-top:1px dashed #e3e8e4;margin-top:10px;padding-top:8px}
+.banstate{font-size:13px;color:#8a5a12;font-weight:700}
 </style>
 </head>
 <body>
@@ -69,7 +71,9 @@ button.primary:disabled{opacity:.5}
 </nav>
 <main>
 <div class="banner" id="banBanner" style="display:none"></div>
+<div class="card" id="suspendedCard" style="display:none"></div>
 <section id="viewOrder">
+  <div class="card" id="orderBanCard" style="display:none"></div>
   <div class="card" id="authCard">
     <div class="segs"><button id="segLogin" class="on">دخول</button><button id="segSignup">حساب جديد</button></div>
     <div id="signupNameWrap" style="display:none"><label>الاسم</label><input id="aName" placeholder="اسمك بالكامل"></div>
@@ -376,6 +380,83 @@ $("mineGoLogin").onclick=()=>{showTab("order");};
 
 /* ---------- role routing ---------- */
 let applying=false;
+function tsAr(iso){try{return new Date(iso).toLocaleString("ar-EG",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});}catch(e){return String(iso||"");}}
+function orderBanActive(){return !!(PROFILE&&PROFILE.order_ban_until&&new Date(PROFILE.order_ban_until).getTime()>Date.now());}
+function isSuspended(){return !!(PROFILE&&(PROFILE.active===false||(PROFILE.banned_until&&new Date(PROFILE.banned_until).getTime()>Date.now())));}
+function suspText(){
+  const p=PROFILE||{};
+  if(p.banned_until&&new Date(p.banned_until).getTime()>Date.now())return "الحساب موقوف لحد "+tsAr(p.banned_until)+". كلّم الدعم لو محتاج حاجة.";
+  return "الحساب موقوف نهائي. كلّم الدعم لو محتاج حاجة.";
+}
+function orderBanText(){
+  const p=PROFILE||{};
+  if(p.order_ban_until&&new Date(p.order_ban_until).getTime()>Date.now())return "الحساب محظور من الطلبات لحد "+tsAr(p.order_ban_until)+".";
+  return "الحساب محظور من الطلبات.";
+}
+function applyOrderBan(){
+  const c=$("orderBanCard");
+  if(!c)return;
+  if(orderBanActive()){
+    c.style.display="block";
+    c.innerHTML='<div style="font-weight:700;margin-bottom:6px">مش مسموح تطلب دلوقتي</div><div style="font-size:14px;color:#3c4a42">'+orderBanText()+'</div>';
+    $("orderCard").style.display="none";
+  }else{
+    c.style.display="none";
+    $("orderCard").style.display="block";
+  }
+}
+function banState(p){
+  const now=Date.now();
+  const out=[];
+  if(p.order_ban_until&&new Date(p.order_ban_until).getTime()>now)out.push("محظور من الطلبات لحد "+tsAr(p.order_ban_until));
+  if(p.active===false){
+    if(p.banned_until&&new Date(p.banned_until).getTime()>now)out.push("الحساب موقوف لحد "+tsAr(p.banned_until));
+    else out.push("موقوف نهائي");
+  }
+  return out.join(" — ");
+}
+function banBlock(p){
+  const st=banState(p);
+  return `<div class="banbox">
+    <div class="banstate">${st?esc(st):"الحساب شغال عادي"}</div>
+    <div class="inline" style="margin-top:8px">
+      <input id="banmin-${p.id}" inputmode="numeric" value="60" placeholder="المدة بالدقايق">
+      <button class="primary" onclick="banUser('${p.id}','orders')">حظر من الطلبات</button>
+    </div>
+    <div class="row">
+      <button onclick="banUser('${p.id}','account')">إيقاف الحساب</button>
+      <button onclick="banUser('${p.id}','clear')">رفع الحظر</button>
+    </div>
+    <div class="hint">المدة بالدقايق (1440 = يوم). لو الخانة فاضية أو 0 يبقى الحظر نهائي.</div>
+  </div>`;
+}
+let pendingBan=null;
+async function banUser(id,kind){
+  let minutes=null;
+  if(kind!=="clear"){
+    const el=$("banmin-"+id);
+    const raw=el?el.value.trim():"";
+    const n=(raw===""?0:Number(raw));
+    if(isNaN(n)||n<0){toast("عدد الدقايق مش مظبوط.");return;}
+    minutes=n;
+    if(n===0){
+      const key=id+"|"+kind;
+      if(pendingBan!==key){
+        pendingBan=key;
+        toast("ده حظر نهائي. دوس تاني على نفس الزرار للتأكيد.");
+        setTimeout(function(){if(pendingBan===key)pendingBan=null;},5000);
+        return;
+      }
+      pendingBan=null;
+    }
+  }
+  try{
+    await srpc("staff_ban",{p_user:id,p_kind:kind,p_minutes:minutes});
+    toast(kind==="clear"?"اترفع الحظر.":"اتحدّث.");
+    if($("subCust").style.display!=="none")renderCustomers();
+    if($("subStaff").style.display!=="none")renderPeople();
+  }catch(e){toast("مش قادر أعدّل الحساب.");}
+}
 function adminHash(){return (location.hash||"").toLowerCase().indexOf("admin")>-1;}
 function roleKey(){return PROFILE?[PROFILE.role,PROFILE.active,PROFILE.banned_until||""].join("|"):"none";}
 async function recheckRole(){
@@ -396,6 +477,8 @@ async function recheckRole(){
 }
 function applyRole(){applying=true;try{applyRoleNow();}finally{applying=false;}}
 function applyRoleNow(){
+  document.querySelector("nav").style.display="";
+  $("suspendedCard").style.display="none";
   const signedIn=!!(SESS&&SESS.access_token)&&!!PROFILE;
   if(!signedIn){
     $("who").style.display="none";
@@ -409,6 +492,7 @@ function applyRoleNow(){
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
     $("banBanner").style.display="none";
+    $("orderBanCard").style.display="none";
     setAuthMode("login");
     showTab(adminHash()?"staff":"order");
     return;
@@ -417,6 +501,15 @@ function applyRoleNow(){
   $("whoName").textContent=u.name||u.phone||"";
   $("who").style.display="flex";
   paintBan();
+  if(isSuspended()){
+    document.querySelector("nav").style.display="none";
+    ["viewOrder","viewMine","viewStaff"].forEach(function(id){$(id).style.display="none";});
+    $("banBanner").style.display="none";
+    const sc=$("suspendedCard");
+    sc.style.display="block";
+    sc.innerHTML='<div style="font-weight:700;margin-bottom:8px">حسابك موقوف</div><div style="font-size:14px;color:#3c4a42">'+suspText()+'</div>';
+    return;
+  }
   if(isStaff()){
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
@@ -427,6 +520,7 @@ function applyRoleNow(){
     if(u.phone&&!$("phone").value)$("phone").value=u.phone;
     $("claimCard").style.display="none";
     $("staffPanel").style.display="block";
+    applyOrderBan();
     showTab("staff");
     showSub("orders");
   }else if(isEmployee()){
@@ -446,6 +540,7 @@ function applyRoleNow(){
     if(u.phone&&!$("phone").value)$("phone").value=u.phone;
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
+    applyOrderBan();
     showTab(adminHash()?"staff":"order");
   }
 }
@@ -494,9 +589,12 @@ $("submitBtn").onclick=async()=>{
     ["name","phone","landline","address","details","notes","shopName"].forEach(i=>$(i).value="");$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";
     const u=sessUser();if(u.name)$("name").value=u.name;if(u.phone)$("phone").value=u.phone;
   }catch(e){
+    const t=String(e);
     m.className="msg err";
-    m.textContent=(String(e).indexOf("noauth")>-1)?"لازم تسجل دخول الأول عشان تطلب.":"حصلت مشكلة، جرب تاني.";
-    if(String(e).indexOf("noauth")>-1)applyRole();
+    if(t.indexOf("noauth")>-1){m.textContent="لازم تسجل دخول الأول عشان تطلب.";applyRole();}
+    else if(t.indexOf("banned_from_orders")>-1){m.textContent=orderBanText();refreshMe().then(applyRole);}
+    else if(t.indexOf("account_suspended")>-1){m.textContent="حسابك موقوف. كلّم الدعم.";refreshMe().then(applyRole);}
+    else m.textContent="حصلت مشكلة، جرب تاني.";
   }
   $("submitBtn").disabled=false;
 };
@@ -704,6 +802,7 @@ function personCard(p,kind){
       <button onclick="quickRole('${p.id}','customer')">تخفيض لعميل</button>
       <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
     </div>
+    ${banBlock(p)}
     <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
   </div>`;
 }
@@ -730,6 +829,7 @@ async function renderCustomers(){
         <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
         <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
       </div>
+      ${banBlock(p)}
       <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
     </div>`).join(""):'<p class="hint">مفيش عملاء لسه.</p>';
   }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب العملاء.</div>';}
