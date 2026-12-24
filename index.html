@@ -1121,6 +1121,7 @@ function showTab(which){
   $("viewDriver").style.display=which==="driver"?"block":"none";
   $("viewStaff").style.display=which==="staff"?"block":"none";
   if(which==="mine"){renderMine();startMinePoll();}else{stopMinePoll();}
+  if(which==="staff"){startStaffTrackPoll();}else{stopStaffTrackPoll();}
   if(which==="driver")renderDriverOrders();
 }
 $("tabOrder").onclick=()=>{showTab("order");recheckRole();};
@@ -1328,29 +1329,44 @@ function noticeBanner(code){
 }
 /* ----- تتبع المندوب ----- */
 let SHARE_WATCH=null,SHARE_CODE=null,SHARE_LAST=0,TRACK={};
+let AUTO_WATCH=null,AUTO_CODES=[],AUTO_LAST={},AUTO_BLOCKED=false;
 function stopShare(){
-  if(SHARE_WATCH!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(SHARE_WATCH);}catch(e){}}
-  SHARE_WATCH=null;SHARE_CODE=null;
+  if(AUTO_WATCH!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(AUTO_WATCH);}catch(e){}}
+  AUTO_WATCH=null;AUTO_CODES=[];
 }
-function toggleShare(code){
-  if(SHARE_CODE===code&&SHARE_WATCH!==null){stopShare();toast("وقفت مشاركة الموقع.");return;}
-  stopShare();
-  if(!navigator.geolocation){toast("المتصفح مش بيدعم تحديد الموقع.");return;}
-  SHARE_CODE=code;SHARE_LAST=0;
+function retryShare(){AUTO_BLOCKED=false;AUTO_LAST={};syncAutoShare(DRIVER_ROWS);renderDriverOrders(true);}
+function syncAutoShare(rows){
+  const codes=(rows||[]).filter(function(o){return ["assigned","accepted","delivering"].indexOf(o.status)>-1;}).map(function(o){return o.code;});
+  AUTO_CODES=codes;
+  if(!codes.length){if(AUTO_WATCH!==null)stopShare();return;}
+  if(AUTO_WATCH!==null)return;
+  if(AUTO_BLOCKED)return;
+  if(!navigator.geolocation){AUTO_BLOCKED=true;return;}
   try{
-    SHARE_WATCH=navigator.geolocation.watchPosition(function(pos){
+    AUTO_WATCH=navigator.geolocation.watchPosition(function(pos){
       const now=Date.now();
-      if(now-SHARE_LAST<30000)return;
-      SHARE_LAST=now;
-      try{srpc("driver_ping",{p_code:code,p_kind:"location",p_lat:pos.coords.latitude,p_lng:pos.coords.longitude}).catch(function(){});}catch(e){}
-    },function(){toast("مش قادر أقرا موقعك — اسمح بالموقع من المتصفح.");},{enableHighAccuracy:true,maximumAge:15000,timeout:25000});
-    toast("بدأت مشاركة موقعك مع العميل — دوس تاني عشان توقف.");
-  }catch(e){toast("مش قادر أبدأ مشاركة الموقع.");}
+      (AUTO_CODES||[]).forEach(function(c){
+        if(now-(AUTO_LAST[c]||0)<25000)return;
+        AUTO_LAST[c]=now;
+        try{srpc("driver_ping",{p_code:c,p_kind:"location",p_lat:pos.coords.latitude,p_lng:pos.coords.longitude}).catch(function(){});}catch(e){}
+      });
+    },function(){
+      AUTO_BLOCKED=true;
+      if(AUTO_WATCH!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(AUTO_WATCH);}catch(e){}}
+      AUTO_WATCH=null;
+      try{renderDriverOrders(true);}catch(e){}
+    },{enableHighAccuracy:true,maximumAge:15000,timeout:30000});
+  }catch(e){AUTO_BLOCKED=true;}
+}
+function shareLine(){
+  if(!AUTO_CODES.length)return "";
+  if(AUTO_BLOCKED)return '<div class="adminnote" style="background:#fdeaea;border-color:#f3c9c9;color:#a12020"><div style="font-weight:700;margin-bottom:6px">محتاج تسمح للمتصفح بقراءة موقعك</div><div style="font-size:13px">من غير الإذن ده العميل مش هيشوف مكانك.</div><div class="row" style="margin-top:6px"><button type="button" onclick="retryShare()">جرب تاني</button></div></div>';
+  return '<div class="adminnote" style="background:#eef4ff;border-color:#cfe0ff;color:#1d3f7a"><div style="font-weight:700">🛵 موقعك بيتشارك مع العميل تلقائي</div><div style="font-size:13px;margin-top:4px">'+(AUTO_CODES.length===1?"الطلب "+esc(AUTO_CODES[0]):(AUTO_CODES.length+" طلبات شغالة"))+' — بيتحدث كل شوية وبيقف لوحده أول ما الطلب يخلص.</div></div>';
 }
 async function loadTrack(rows){
   if(!CAP.notices)return;
   TRACK={};
-  const codes=(rows||[]).filter(function(o){return ["assigned","delivering"].indexOf(o.status)>-1;}).map(function(o){return o.code;});
+  const codes=(rows||[]).filter(function(o){return ["assigned","accepted","delivering"].indexOf(o.status)>-1;}).map(function(o){return o.code;});
   for(let i=0;i<codes.length;i++){
     try{const t=await srpc("order_track",{p_code:codes[i]});if(t&&t.lat)TRACK[codes[i]]=t;}catch(e){}
   }
@@ -2176,7 +2192,9 @@ async function renderDriverOrders(quiet){
     if(fresh.length){beep();vibrate();showDriverBanner(fresh.length);}
   }
   SEEN_IDS=ids;
-  box.innerHTML=availCard()+driverSummaryCard(rows,stats)+(live.length?live.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
+  DRIVER_ROWS=live;
+  try{syncAutoShare(live);}catch(e){}
+  box.innerHTML=shareLine()+availCard()+driverSummaryCard(rows,stats)+(live.length?live.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
 }
 function cairoDay(v){
   try{return new Date(v).toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});}catch(e){return "";}
@@ -2258,7 +2276,6 @@ function empCard(o){
       <button onclick="empSet(${o.id},'delivering')">جاري التوصيل</button>
       <button onclick="empSet(${o.id},'held')">تعليق</button>
       <button type="button" onclick="markArrived('${esc(o.code||"")}')">أنا على الباب</button>
-      <button type="button" onclick="toggleShare('${esc(o.code||"")}')">شارك موقعي</button>
       ${CAP.chat?`<button type="button" onclick="openChat('${esc(o.code||"")}')">شات العميل</button>`:""}
     </div>
     ${cash}`}
@@ -2388,6 +2405,7 @@ async function renderStaffOrders(){
     const all=await srpc("staff_orders",{});
     await loadEmployees();
     STAFF_ROWS=all||[];
+    try{await loadTrack(all||[]);}catch(e){}
     const rows=(FILTER==="all"?all:all.filter(o=>o.status===FILTER));
     $("ordersCount").textContent="الظاهر: "+rows.length+" من "+all.length;
     renderComplaints();
@@ -2410,6 +2428,7 @@ function staffCard(o){
     <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}${o.cash_handed_at?" — اتسلّم "+esc(fmtDate(o.cash_handed_at)):""}</p>
     ${(o.stars!=null&&o.stars!=="")?`<p>تقييم العميل: ${"★".repeat(Number(o.stars))} (${esc(o.stars)}/5)</p>`:""}
     ${o.staff_note?`<div class="adminnote">رسالة للمندوب: ${esc(o.staff_note)}</div>`:""}
+    <div id="trk-${esc(o.code||"")}">${trackHtml(o)}</div>
     <div class="row" style="margin-top:8px"><a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a>${CAP.chat?`<button type="button" onclick="openChat('${esc(o.code||"")}',true)">شات الطلب</button>`:""}</div>
     <div class="inline" style="margin-top:8px">
       <select id="asg-${o.id}"><option value="">تعيين لمندوب</option>${opts}</select>
@@ -2433,7 +2452,20 @@ function staffCard(o){
     ${(PROFILE&&PROFILE.role==="owner")?`<div class="row"><button id="del-${o.id}" onclick="askDelete(${o.id})">حذف الطلب</button></div><div id="delbox-${o.id}"></div>`:""}
   </div>`;
 }
-let STAFF_ROWS=[];
+let STAFF_ROWS=[];let DRIVER_ROWS=[];let STAFF_TRK_TIMER=null;
+function startStaffTrackPoll(){if(STAFF_TRK_TIMER)return;STAFF_TRK_TIMER=setInterval(refreshStaffTracks,20000);}
+function stopStaffTrackPoll(){if(STAFF_TRK_TIMER){clearInterval(STAFF_TRK_TIMER);STAFF_TRK_TIMER=null;}}
+async function refreshStaffTracks(){
+  if(TAB!=="staff"||document.visibilityState!=="visible")return;
+  const rows=(STAFF_ROWS||[]).filter(function(o){return ["assigned","accepted","delivering"].indexOf(o.status)>-1;});
+  for(let i=0;i<rows.length;i++){
+    const o=rows[i];
+    try{
+      const t=await srpc("order_track",{p_code:o.code});
+      if(t&&t.lat!=null){TRACK[o.code]=t;const b=document.getElementById("trk-"+o.code);if(b)b.innerHTML=trackHtml(o);}
+    }catch(e){}
+  }
+}
 function askDelete(id){
   const box=$("delbox-"+id);
   if(!box)return;
