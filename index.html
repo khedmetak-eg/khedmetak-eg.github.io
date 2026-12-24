@@ -530,6 +530,12 @@ async function recheckRole(){
   if(roleKey()!==before)applyRole();
 }
 function applyRole(){applying=true;try{applyRoleNow();}finally{applying=false;}}
+function pickTab(def,allowed){
+  const r=curRole();
+  const same=(r&&r===LASTROLE);
+  LASTROLE=r;
+  return (same&&allowed.indexOf(curTab())>-1)?curTab():def;
+}
 function applyRoleNow(){
   document.querySelector("nav").style.display="";
   $("suspendedCard").style.display="none";
@@ -581,7 +587,7 @@ function applyRoleNow(){
     $("claimCard").style.display="none";
     $("staffPanel").style.display="block";
     applyOrderBan();
-    showTab(curTab()==="order"||curTab()==="mine"?curTab():"staff");
+    showTab(pickTab("staff",["order","mine","staff"]));
     showSub("orders");
   }else if(isEmployee()){
     $("tabOrder").style.display="";
@@ -595,7 +601,7 @@ function applyRoleNow(){
     $("claimCard").style.display="none";
     $("staffPanel").style.display="none";
     applyOrderBan();
-    showTab(curTab()==="order"||curTab()==="mine"||curTab()==="driver"?curTab():"driver");
+    showTab(pickTab("driver",["order","mine","driver"]));
   }else{
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
@@ -608,10 +614,10 @@ function applyRoleNow(){
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
     applyOrderBan();
-    showTab(adminHash()?"staff":(curTab()==="mine"?"mine":"order"));
+    showTab(adminHash()?"staff":pickTab("order",["order","mine"]));
   }
 }
-let TAB="order";
+let TAB="order";let LASTROLE="";
 function curTab(){return TAB;}
 function showTab(which){
   TAB=which;
