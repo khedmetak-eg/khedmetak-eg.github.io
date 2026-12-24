@@ -71,6 +71,19 @@ button.primary:disabled{opacity:.5}
 .btnLink{display:block;width:100%;background:none;border:0;color:#465349;font-size:14px;font-family:inherit;padding:12px 0 4px;cursor:pointer;text-align:center}
 .dok{display:none;font-size:13px;color:#0f7b4f;font-weight:700;margin-top:10px;text-align:center}
 .dok.on{display:block}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;display:none;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}
+.modal.open{display:flex}
+.modalCard{background:#fff;border-radius:16px;width:100%;max-width:520px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.invHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.invHead b{font-size:17px}
+.invRow{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:7px 0;border-bottom:1px solid #eef1ef}
+.invRow span{color:#5a625d}
+.invRow b{font-weight:700;text-align:left;max-width:65%}
+.invTotal{margin-top:10px;background:#f2f8f4;border:1px solid #d7e6dc;border-radius:12px;padding:10px;font-weight:800;color:#0f6b46;display:flex;justify-content:space-between}
+.addrBox{border:1px dashed #cfdcd4;border-radius:12px;padding:10px;margin-bottom:8px;background:#f8fbf9}
+.addrBox select{margin-bottom:6px}
+.cmpBox{margin-top:8px}
+.cmpBox textarea{min-height:70px}
 .drow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #eef1ef;font-size:14px;cursor:pointer}
 @keyframes khflash{0%{background:#fff8d6;border-color:#e8d98a}70%{background:#fff8d6;border-color:#e8d98a}100%{background:#fff;border-color:#e3e8e4}}
 .khflash{animation:khflash 1.8s ease-out 1}
@@ -107,6 +120,7 @@ button.primary:disabled{opacity:.5}
   <div class="drawerHead"><span>خدماتك</span><button type="button" onclick="closeDrawer()">×</button></div>
   <div class="drawerBody" id="drawerBody"></div>
 </div>
+<div class="modal" id="invModal"><div class="modalCard" id="invCard"></div></div>
 <nav>
   <button id="tabOrder" class="on">اطلب أوردر</button>
   <button id="tabMine">أوردراتي</button>
@@ -137,6 +151,11 @@ button.primary:disabled{opacity:.5}
       <label>تليفون أرضي (اختياري)</label><input id="landline" inputmode="tel">
       <label>المنطقة</label><select id="area"><option value="">اختار المنطقة</option></select>
       <div class="fee" id="feeBox"></div>
+      <div class="addrBox" id="addrWrap" style="display:none">
+        <label style="margin-top:0">عناويني المحفوظة</label>
+        <select id="addrSel" onchange="pickAddress()"><option value="">اختار عنوان</option></select>
+        <div class="row" style="margin-top:0"><button type="button" onclick="saveCurrentAddress()">احفظ العنوان المكتوب</button></div>
+      </div>
       <label>العنوان بالتفصيل</label><textarea id="address" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea>
       <div class="row" style="margin-top:6px">
         <button type="button" id="locBtn" onclick="pickLocation()">حدد موقعي</button>
@@ -155,6 +174,11 @@ button.primary:disabled{opacity:.5}
       <div id="shopWrap" style="display:none"><label>اسم المحل</label><input id="shopName"></div>
       <label>تفاصيل الطلب</label><textarea id="details" placeholder="اكتب الطلب بالتفصيل"></textarea>
       <label>ملاحظات (اختياري)</label><input id="notes">
+      <div id="schedWrap" style="display:none">
+        <label>وقت التسليم (اختياري)</label>
+        <input type="datetime-local" id="schedAt">
+        <div class="hint">لو فاضي، الطلب بيتنفذ في أقرب وقت.</div>
+      </div>
       <button class="primary" id="submitBtn">أكد الطلب</button>
       <div class="msg" id="msg"></div>
     </div>
@@ -216,6 +240,7 @@ button.primary:disabled{opacity:.5}
         <div class="hint">المندوب لازم يسجل حساب عادي في التطبيق الأول (زي العميل)، وبعدها ترقّيه لمندوب من هنا. بعد الترقية يقفل التطبيق ويفتحه تاني عشان يشوف شاشته.</div>
       </div>
       <div class="card" id="statementBox" style="display:none"></div>
+      <div id="complaintsCard"></div>
       <div class="card">
         <div style="font-weight:700;margin-bottom:8px">المندوبين</div>
         <div id="employeesList"></div>
@@ -856,6 +881,142 @@ $("claimBtn").onclick=async()=>{
   $("claimBtn").disabled=false;
 };
 
+/* ---------- capabilities + addresses + invoice + complaints + schedule ---------- */
+const CAP={addr:false,comp:false,sched:false};
+let ADDRS=[];
+async function probeCaps(){
+  if(!(SESS&&SESS.access_token))return;
+  try{const a=await srpc("my_addresses",{});ADDRS=Array.isArray(a)?a:[];CAP.addr=true;}catch(e){CAP.addr=false;ADDRS=[];}
+  try{await srpc("order_schedules_active",{});CAP.sched=true;}catch(e){CAP.sched=false;}
+  CAP.comp=CAP.addr;
+  const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
+  const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
+  renderAddrSel();
+}
+function renderAddrSel(){
+  const sel=$("addrSel");if(!sel)return;
+  sel.innerHTML='<option value="">اختار عنوان</option>'+ADDRS.map(function(a,i){
+    return '<option value="'+i+'">'+esc((a.label?a.label+" — ":"")+(a.address||""))+'</option>';
+  }).join("");
+}
+function pickAddress(){
+  const sel=$("addrSel");if(!sel)return;
+  const i=sel.value;if(i==="")return;
+  const a=ADDRS[Number(i)];if(!a)return;
+  if($("address"))$("address").value=a.address||"";
+  if(a.area_id&&$("area")){$("area").value=String(a.area_id);$("area").onchange();}
+  if(a.lat&&a.lng){PICK={lat:a.lat,lng:a.lng};const lb=$("locBox");if(lb){lb.style.display="block";lb.textContent="الموقع محفوظ مع العنوان: "+a.lat+", "+a.lng;}}
+}
+async function saveCurrentAddress(){
+  const m=$("msg");m.className="msg";
+  const addr=$("address").value.trim();
+  const area=Number($("area").value)||null;
+  if(!addr){m.className="msg err";m.textContent="اكتب العنوان الأول.";return;}
+  const label=(addr.split("\n")[0]||"").slice(0,40);
+  try{
+    await srpc("save_address",{p_label:label,p_area:area,p_address:addr,p_lat:PICK?PICK.lat:null,p_lng:PICK?PICK.lng:null});
+    const a=await srpc("my_addresses",{});ADDRS=Array.isArray(a)?a:[];renderAddrSel();
+    m.className="msg ok";m.textContent="اتحفظ العنوان.";
+  }catch(e){m.className="msg err";m.textContent="مش قادر أحفظ العنوان، جرب تاني.";}
+}
+/* ----- الفاتورة ----- */
+let INV_ORDER=null;
+function findOrder(oid){
+  const arr=Array.isArray(MINE)?MINE:[];
+  return arr.find(function(o){return String(o.id)===String(oid);})||null;
+}
+function invoiceText(o){
+  if(!o)return "";
+  const L=[];
+  L.push("فاتورة خدمتك");
+  L.push("كود الطلب: "+(o.code||""));
+  L.push("التاريخ: "+fmtDate(o.created_at));
+  if(o.customer_name)L.push("الاسم: "+o.customer_name);
+  if(o.area)L.push("المنطقة: "+o.area);
+  if(o.address)L.push("العنوان: "+o.address);
+  if(o.service)L.push("الخدمة: "+o.service);
+  if(o.shop_name)L.push("المحل: "+o.shop_name);
+  if(o.details)L.push("التفاصيل: "+o.details);
+  L.push("الحالة: "+st(o.status));
+  L.push("سعر التوصيل: "+(o.delivery_fee!=null?o.delivery_fee:0)+" ج.م");
+  return L.join("\n");
+}
+function openInvoice(oid){
+  const o=findOrder(oid);
+  if(!o){toast("مش لاقي الطلب.");return;}
+  INV_ORDER=o;
+  const rows=[
+    ["كود الطلب",o.code||""],
+    ["التاريخ",fmtDate(o.created_at)],
+    ["الحالة",st(o.status)],
+    o.customer_name?["الاسم",o.customer_name]:null,
+    o.phone?["الموبايل",o.phone]:null,
+    o.area?["المنطقة",o.area]:null,
+    o.address?["العنوان",o.address]:null,
+    o.service?["الخدمة",o.service]:null,
+    o.shop_name?["المحل",o.shop_name]:null,
+    o.details?["التفاصيل",o.details]:null
+  ].filter(Boolean).map(function(r){
+    return '<div class="invRow"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>';
+  }).join("");
+  $("invCard").innerHTML='<div class="invHead"><b>فاتورة خدمتك</b><button type="button" onclick="closeInvoice()">×</button></div>'+
+    rows+
+    '<div class="invTotal"><span>سعر التوصيل</span><b>'+(o.delivery_fee!=null?esc(o.delivery_fee):0)+' ج.م</b></div>'+
+    '<div class="row" style="margin-top:12px">'+
+      '<button type="button" onclick="copyInvoice()">نسخ الفاتورة</button>'+
+      '<button type="button" onclick="downloadInvoice()">تحميل</button>'+
+      '<a href="'+invoiceWa() +'" target="_blank" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">إرسال واتساب</a>'+
+    '</div>';
+  $("invModal").classList.add("open");
+}
+function invoiceWa(){return "https://wa.me/?text="+encodeURIComponent(invoiceText(INV_ORDER));}
+function closeInvoice(){$("invModal").classList.remove("open");}
+function copyInvoice(){
+  const t=invoiceText(INV_ORDER);
+  try{navigator.clipboard.writeText(t).then(function(){toast("اتنسخت الفاتورة.");}).catch(function(){fallbackCopy(t);});}
+  catch(e){fallbackCopy(t);}
+}
+function fallbackCopy(t){
+  try{const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta);toast("اتنسخت الفاتورة.");}
+  catch(e){toast("انسخ الفاتورة يدوي.");}
+}
+function downloadInvoice(){
+  try{
+    const blob=new Blob([invoiceText(INV_ORDER)],{type:"text/plain;charset=utf-8"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="khedmetak-"+(INV_ORDER&&INV_ORDER.code?INV_ORDER.code:"order")+".txt";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+  }catch(e){toast("مش قادر أحمّل الفاتورة.");}
+}
+/* ----- شكوى ----- */
+function toggleComplaint(code){
+  const box=$("cmp-"+code);if(!box)return;
+  box.style.display=box.style.display==="block"?"none":"block";
+}
+async function sendComplaint(code){
+  const el=$("cmpText-"+code);if(!el)return;
+  const txt=el.value.trim();
+  if(txt.length<5){toast("اكتب الشكوى الأول.");return;}
+  try{
+    await srpc("file_complaint",{p_order_code:code,p_text:txt});
+    el.value="";
+    const box=$("cmp-"+code);if(box)box.style.display="none";
+    toast("وصلت الشكوى، هنرجعلك في أقرب وقت.");
+  }catch(e){toast("مش قادر أبعت الشكوى، جرب تاني.");}
+}
+/* ----- المواعيد ----- */
+let SCHEDULES={};
+async function loadSchedules(){
+  if(!CAP.sched)return;
+  try{const r=await srpc("order_schedules_active",{});SCHEDULES=(r&&typeof r==="object")?r:{};}catch(e){SCHEDULES={};}
+}
+function schedLine(code){
+  const t=SCHEDULES[code];
+  if(!t)return "";
+  try{return '<div class="adminnote" style="background:#fff8e6;border-color:#f0dfa8;color:#8a5a12">مطلوب التسليم: '+esc(fmtDate(t))+'</div>';}catch(e){return "";}
+}
 /* ---------- order ---------- */
 function areaIdByName(name){
   const a=(AREAS||[]).find(function(x){return (x.name||"").trim()===(name||"").trim();});
@@ -1129,6 +1290,11 @@ $("submitBtn").onclick=async()=>{
   $("submitBtn").disabled=true;
   try{
     const code=await srpc("place_order",body);
+    const when=$("schedAt")?$("schedAt").value:"";
+    if(when&&CAP.sched){
+      try{await srpc("set_order_schedule",{p_code:code,p_when:new Date(when).toISOString()});}catch(e){}
+    }
+    if($("schedAt"))$("schedAt").value="";
     saveLastOrder();
     m.className="msg ok";m.textContent="تم استلام طلبك — كود الطلب "+code;
     ["name","phone","landline","address","details","notes","shopName"].forEach(i=>$(i).value="");$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";clearPick();
@@ -1179,6 +1345,7 @@ async function renderMine(quiet){
   try{
     const rows=await srpc("my_orders",{});
     if(!Array.isArray(rows))throw new Error("bad");
+    if(CAP.sched)await loadSchedules();
     if(!rows.length){list.innerHTML='<div class="card"><div class="hint">مفيش أوردرات لسه.</div></div>';MINE_STATE={};return;}
     MINE=rows;
     const prev=MINE_STATE||{};
@@ -1223,7 +1390,16 @@ async function renderMine(quiet){
         ${o.status==="cancelled"?`<div class="adminnote" style="background:#eef0ef;border-color:#d8ddda;color:#5a625d">الطلب ده اتلغى.</div>`:""}
         ${cancelBlock(o)}
         ${o.status==="delivered"?starsRow(o):""}
-        <div class="row" style="margin-top:8px"><button type="button" onclick="reorderAt(${oi})">اطلب نفس الأوردر تاني</button></div>
+        ${schedLine(o.code||"")}
+        <div class="row" style="margin-top:8px">
+          <button type="button" onclick="openInvoice('${esc(String(o.id||""))}')">فاتورة</button>
+          <button type="button" onclick="reorderAt(${oi})">اطلب نفس الأوردر تاني</button>
+          ${CAP.comp?`<button type="button" onclick="toggleComplaint('${esc(o.code||"")}')">شكوى</button>`:""}
+        </div>
+        ${CAP.comp?`<div class="cmpBox" id="cmp-${esc(o.code||"")}" style="display:none">
+          <textarea id="cmpText-${esc(o.code||"")}" placeholder="اكتب المشكلة اللي حصلت"></textarea>
+          <div class="row" style="margin-top:6px"><button type="button" onclick="sendComplaint('${esc(o.code||"")}')">ابعت الشكوى</button></div>
+        </div>`:""}
       </div>`;
     }).join("");
     if(changed.length){
@@ -1473,6 +1649,25 @@ async function loadEmployees(){
   try{EMPLOYEES=await srpc("staff_list",{p_role:"employee"})||[];}catch(e){EMPLOYEES=[];}
   return EMPLOYEES;
 }
+async function renderComplaints(){
+  const box=$("complaintsCard");if(!box)return;
+  let list=null;
+  try{list=await srpc("owner_complaints",{});}catch(e){box.innerHTML="";return;}
+  if(!Array.isArray(list)||!list.length){box.innerHTML="";return;}
+  box.innerHTML='<div class="card"><div style="font-weight:700;margin-bottom:8px">شكاوى مفتوحة ('+list.length+')</div>'+
+    list.map(function(c){
+      return '<div class="person" style="background:#fff8f8;border-color:#f0d0d0">'+
+        '<h3>'+esc(c.order_code||"")+' — '+esc(c.name||"")+'</h3>'+
+        '<p>'+esc(c.phone||"")+' · '+esc(fmtDate(c.at))+'</p>'+
+        '<p>'+esc(c.body||"")+'</p>'+
+        '<div class="row" style="margin-top:6px"><button type="button" onclick="handleComplaint(\''+esc(c.id||"")+'\')">تم</button></div>'+
+      '</div>';
+    }).join("")+'</div>';
+}
+async function handleComplaint(id){
+  try{await srpc("owner_handle_complaint",{p_id:id});toast("اتقفلت.");renderComplaints();}
+  catch(e){toast("مش قادر أقفلها.");}
+}
 async function renderStaffOrders(){
   const box=$("staffOrders");
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
@@ -1482,6 +1677,7 @@ async function renderStaffOrders(){
     STAFF_ROWS=all||[];
     const rows=(FILTER==="all"?all:all.filter(o=>o.status===FILTER));
     $("ordersCount").textContent="الظاهر: "+rows.length+" من "+all.length;
+    renderComplaints();
     box.innerHTML=rows.length?rows.map(staffCard).join(""):'<div class="card"><div class="hint">مفيش طلبات في الفلتر ده.</div></div>';
   }catch(e){
     if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();return;}
@@ -2170,6 +2366,7 @@ function logVisit(){
   if(SESS&&SESS.access_token){
     const tok=await ensureToken();
     if(tok)await refreshMe();
+    if(SESS&&SESS.access_token)probeCaps();
   }
   applyRole();
   document.addEventListener("visibilitychange",()=>{
