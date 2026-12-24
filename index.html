@@ -884,13 +884,14 @@ $("claimBtn").onclick=async()=>{
 };
 
 /* ---------- capabilities + addresses + invoice + complaints + schedule ---------- */
-const CAP={addr:false,comp:false,sched:false};
+const CAP={addr:false,comp:false,sched:false,notices:false};
 let CAP_PROBED=false;
 let ADDRS=[];
 async function probeCaps(){
   if(!(SESS&&SESS.access_token))return;
   try{const a=await srpc("my_addresses",{});ADDRS=Array.isArray(a)?a:[];CAP.addr=true;}catch(e){CAP.addr=false;ADDRS=[];}
   try{await srpc("order_schedules_active",{});CAP.sched=true;}catch(e){CAP.sched=false;}
+  try{await srpc("my_order_notices",{});CAP.notices=true;}catch(e){CAP.notices=false;}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
   const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
@@ -1008,6 +1009,46 @@ async function sendComplaint(code){
     const box=$("cmp-"+code);if(box)box.style.display="none";
     toast("وصلت الشكوى، هنرجعلك في أقرب وقت.");
   }catch(e){toast("مش قادر أبعت الشكوى، جرب تاني.");}
+}
+/* ----- الإشعارات وتنبيه وصول المندوب ----- */
+let NOTICES={},NOTICES_SEEN={};
+function notifSupported(){return typeof Notification!=="undefined";}
+function notifState(){return notifSupported()?Notification.permission:"unsupported";}
+function notifBtnHtml(){
+  if(!notifSupported())return "";
+  const st=notifState();
+  if(st==="granted")return '<div class="hint" style="margin-top:6px">🔔 الإشعارات مفعّلة على الجهاز ده.</div>';
+  if(st==="denied")return '<div class="hint" style="margin-top:6px">الإشعارات مرفوضة من إعدادات المتصفح. تقدر تفتحها من إعدادات الموقع.</div>';
+  return '<div class="row" style="margin-top:6px"><button type="button" onclick="askNotif()">فعّل إشعارات الموبايل</button></div>';
+}
+async function askNotif(){
+  if(!notifSupported()){toast("المتصفح ده مش بيدعم الإشعارات.");return;}
+  try{
+    const p=await Notification.requestPermission();
+    toast(p==="granted"?"الإشعارات اتفعّلت.":"محتاج تسمح بالإشعارات من المتصفح.");
+    if(curRole())renderMine(true);
+  }catch(e){toast("مش قادر أفعّل الإشعارات.");}
+}
+function pushNotif(title,body){
+  try{
+    if(notifSupported()&&Notification.permission==="granted"){
+      const n=new Notification(title,{body:body,lang:"ar",dir:"rtl",tag:"khedmetak"});
+      n.onclick=function(){try{window.focus();}catch(e){}n.close();};
+    }
+  }catch(e){}
+}
+async function loadNotices(){
+  if(!CAP.notices)return;
+  try{const r=await srpc("my_order_notices",{});NOTICES=(r&&typeof r==="object")?r:{};}catch(e){NOTICES={};}
+}
+function noticeBanner(code){
+  const n=NOTICES[code];if(!n)return "";
+  if(n.kind==="arrived"){
+    const seen=NOTICES_SEEN[code];
+    if(seen!==n.at){NOTICES_SEEN[code]=n.at;pushNotif("المندوب وصل 🛵","المندوب وصل لطلب "+code+".");}
+    return '<div class="adminnote" style="background:#e9f7ef;border-color:#bfe3cd;color:#0f6b46;font-weight:700">🛵 المندوب وصل عندك — طلب '+esc(code)+'</div>';
+  }
+  return "";
 }
 /* ----- المواعيد ----- */
 let SCHEDULES={};
@@ -1349,6 +1390,7 @@ async function renderMine(quiet){
     const rows=await srpc("my_orders",{});
     if(!Array.isArray(rows))throw new Error("bad");
     if(CAP.sched)await loadSchedules();
+    await loadNotices();
     if(!rows.length){list.innerHTML='<div class="card"><div class="hint">مفيش أوردرات لسه.</div></div>';MINE_STATE={};return;}
     MINE=rows;
     const prev=MINE_STATE||{};
@@ -1382,6 +1424,7 @@ async function renderMine(quiet){
       }else{
         driverBlock=`<div class="hint" style="margin-top:6px">مستني مندوب.</div>`;
       }
+      const NOTIF_HINT=(oi===0?notifBtnHtml():"");
       return `<div class="card order" data-oid="${esc(String(o.id||""))}">
         <h3>${esc(o.code||"")} <span class="badge s-${esc(o.status)}">${esc(st(o.status))}</span></h3>
         <p>${esc(fmtDate(o.created_at))}</p>
@@ -1394,11 +1437,13 @@ async function renderMine(quiet){
         ${cancelBlock(o)}
         ${o.status==="delivered"?starsRow(o):""}
         ${schedLine(o.code||"")}
+        ${noticeBanner(o.code||"")}
         <div class="row" style="margin-top:8px">
           <button type="button" onclick="openInvoice('${esc(String(o.id||""))}')">فاتورة</button>
           <button type="button" onclick="reorderAt(${oi})">اطلب نفس الأوردر تاني</button>
           ${CAP.comp?`<button type="button" onclick="toggleComplaint('${esc(o.code||"")}')">شكوى</button>`:""}
         </div>
+        ${NOTIF_HINT}
         ${CAP.comp?`<div class="cmpBox" id="cmp-${esc(o.code||"")}" style="display:none">
           <textarea id="cmpText-${esc(o.code||"")}" placeholder="اكتب المشكلة اللي حصلت"></textarea>
           <div class="row" style="margin-top:6px"><button type="button" onclick="sendComplaint('${esc(o.code||"")}')">ابعت الشكوى</button></div>
@@ -1411,6 +1456,14 @@ async function renderMine(quiet){
         if(el){el.classList.add("khflash");setTimeout(function(){el.classList.remove("khflash");},1900);}
       });
       mineNotice();
+      try{
+        if(document.hidden){
+          changed.forEach(function(id){
+            const o=(MINE||[]).find(function(x){return String(x.id)===String(id);});
+            if(o)pushNotif("طلبك "+o.code+" اتحدّث",st(o.status)+" — "+waStatusMsg(o));
+          });
+        }
+      }catch(e){}
     }
     startCancelTicker();
   }catch(e){
@@ -1590,9 +1643,16 @@ function empCard(o){
       <button onclick="empSet(${o.id},'accepted')">قبول</button>
       <button onclick="empSet(${o.id},'delivering')">جاري التوصيل</button>
       <button onclick="empSet(${o.id},'held')">تعليق</button>
+      <button type="button" onclick="markArrived('${esc(o.code||"")}')">أنا على الباب</button>
     </div>
     ${cash}`}
   </div>`;
+}
+async function markArrived(code){
+  try{
+    await srpc("driver_ping",{p_code:code,p_kind:"arrived",p_lat:null,p_lng:null});
+    toast("العميل هيتنبه إنك وصلت.");
+  }catch(e){toast("مش قادر أبعت التنبيه، جرب تاني.");}
 }
 async function empSet(id,status){
   let cash=null;
