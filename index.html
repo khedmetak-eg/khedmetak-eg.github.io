@@ -138,6 +138,11 @@ button.primary:disabled{opacity:.5}
     <div id="signupNameWrap" style="display:none"><label>الاسم</label><input id="aName" placeholder="اسمك بالكامل"></div>
     <label>رقم الموبايل</label><input id="aPhone" inputmode="tel" placeholder="01xxxxxxxxx">
     <label>الباسورد</label><input id="aPass" type="password" placeholder="6 حروف أو أرقام على الأقل">
+    <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:10px">
+      <input type="checkbox" id="keepMe" checked style="width:18px;height:18px;margin:0">
+      <span>فضلني داخل</span>
+    </label>
+    <div class="hint" id="keepHint">لو قفلته، هتسجل خروج أول ما تقفل المتصفح.</div>
     <button class="primary" id="authBtn">دخول</button>
     <div class="msg" id="authMsg"></div>
     <a class="forgot" id="forgotLink" style="display:none">نسيت الباسورد؟ كلّم الدعم على واتساب</a>
@@ -390,8 +395,23 @@ $("area").onchange=()=>{
 $("shopType").onchange=e=>{$("shopWrap").style.display=e.target.value==="specific"?"block":"none";};
 
 /* ---------- session ---------- */
-function loadSess(){try{SESS=JSON.parse(localStorage.getItem(SKEY)||"null")}catch(e){SESS=null}}
-function saveSess(s){SESS=s;try{if(s)localStorage.setItem(SKEY,JSON.stringify(s));else localStorage.removeItem(SKEY);}catch(e){}}
+function loadSess(){
+  try{SESS=JSON.parse(localStorage.getItem(SKEY)||"null")}catch(e){SESS=null}
+  if(!SESS){try{SESS=JSON.parse(sessionStorage.getItem(SKEY)||"null")}catch(e){SESS=null}}
+}
+function saveSess(s){
+  SESS=s;
+  try{
+    if(s){
+      const keep=(s.keep!==false);
+      s.keep=keep;
+      if(keep){localStorage.setItem(SKEY,JSON.stringify(s));sessionStorage.removeItem(SKEY);}
+      else{sessionStorage.setItem(SKEY,JSON.stringify(s));localStorage.removeItem(SKEY);}
+    }else{
+      localStorage.removeItem(SKEY);sessionStorage.removeItem(SKEY);
+    }
+  }catch(e){}
+}
 function digitsOnly(v){return (v||"").replace(/[^\d]/g,"");}
 function normPhone(v){let d=digitsOnly(v);if(d.length===12&&d.indexOf("20")===0)d="0"+d.slice(2);return d;}
 function phoneEmail(p){return normPhone(p)+"@khedmetak.app";}
@@ -419,7 +439,7 @@ async function ensureToken(){
     }
     if(!r.ok)return SESS.access_token;
     const j=await r.json();
-    saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),user:{name:(j.user&&j.user.user_metadata&&j.user.user_metadata.name)||sessUser().name||"",phone:(j.user&&j.user.user_metadata&&j.user.user_metadata.phone)||sessUser().phone||""}});
+    saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),keep:(SESS&&SESS.keep!==false),user:{name:(j.user&&j.user.user_metadata&&j.user.user_metadata.name)||sessUser().name||"",phone:(j.user&&j.user.user_metadata&&j.user.user_metadata.phone)||sessUser().phone||""}});
     return j.access_token;
   }catch(e){return SESS.access_token;}
 }
@@ -485,7 +505,8 @@ $("segSignup").onclick=()=>setAuthMode("signup");
 
 async function afterAuth(j,fallbackName,fallbackPhone){
   const um=(j.user&&j.user.user_metadata)||{};
-  saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),user:{name:um.name||fallbackName||"",phone:um.phone||fallbackPhone||""}});
+  const keepMe=$("keepMe")?!!$("keepMe").checked:true;
+  saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),keep:keepMe,user:{name:um.name||fallbackName||"",phone:um.phone||fallbackPhone||""}});
   await refreshMe();
   LASTROLE="";
   const u=sessUser();
@@ -559,7 +580,9 @@ function clearOrderForm(){
 async function doLogout(){
   const tok=SESS&&SESS.access_token;
   CAP_PROBED=false;CAP.addr=CAP.comp=CAP.sched=false;
-  saveSess(null);PROFILE=null;clearProf();
+  saveSess(null);
+  try{localStorage.removeItem(SKEY);sessionStorage.removeItem(SKEY);}catch(e){}
+  PROFILE=null;clearProf();
   LASTROLE="";
   clearOrderForm();
   applyRole();
