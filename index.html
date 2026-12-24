@@ -309,8 +309,16 @@ function authErr(j,fallback){
   if(low.indexOf("rate limit")>-1||low.indexOf("too many")>-1)return "محاولات كتير، استنى شوية وجرب تاني.";
   return fallback;
 }
-function isStaff(){return PROFILE&&(PROFILE.role==="owner"||PROFILE.role==="admin");}
-function isEmployee(){return PROFILE&&PROFILE.role==="employee";}
+function storedProf(){try{return JSON.parse(localStorage.getItem("kh_prof")||"null");}catch(e){return null;}}
+function saveProf(p){try{if(p&&p.role)localStorage.setItem("kh_prof",JSON.stringify({role:p.role,name:p.name||"",phone:p.phone||""}));}catch(e){}}
+function clearProf(){try{localStorage.removeItem("kh_prof");}catch(e){}}
+function curRole(){
+  if(PROFILE&&PROFILE.role)return PROFILE.role;
+  const s=storedProf();
+  return (s&&s.role)||"";
+}
+function isStaff(){const r=curRole();return r==="owner"||r==="admin";}
+function isEmployee(){return curRole()==="employee";}
 function isBlocked(){
   if(!PROFILE)return false;
   if(PROFILE.active===false)return true;
@@ -352,12 +360,25 @@ async function afterAuth(j,fallbackName,fallbackPhone){
 async function refreshMe(){
   try{
     const p=await srpc("me",{});
-    PROFILE=p||null;
+    if(p&&p.role){
+      PROFILE=p;
+      saveProf(PROFILE);
+    }else if(p){
+      const last=PROFILE||storedProf()||{};
+      PROFILE=Object.assign({},last,p);
+      if(!PROFILE.role)PROFILE.role=last.role||"";
+      saveProf(PROFILE);
+    }else if(!PROFILE){
+      const s=storedProf();
+      if(s)PROFILE={role:s.role,name:s.name||"",phone:s.phone||""};
+    }
     if(PROFILE){
       const u=sessUser();
       saveSess(Object.assign({},SESS,{user:{name:PROFILE.name||u.name||"",phone:PROFILE.phone||u.phone||""}}));
     }
-  }catch(e){PROFILE=null;}
+  }catch(e){
+    if(!PROFILE){const s=storedProf();if(s)PROFILE={role:s.role,name:s.name||"",phone:s.phone||""};}
+  }
   return PROFILE;
 }
 $("authBtn").onclick=async()=>{
@@ -391,7 +412,7 @@ $("authBtn").onclick=async()=>{
 };
 $("logoutBtn").onclick=async()=>{
   const tok=SESS&&SESS.access_token;
-  saveSess(null);PROFILE=null;
+  saveSess(null);PROFILE=null;clearProf();
   applyRole();
   try{if(tok)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{"apikey":KEY,"Authorization":"Bearer "+tok}});}catch(e){}
 };
@@ -496,8 +517,14 @@ async function recheckRole(){
     return;
   }
   if(!p)return;
+  if(!p.role){
+    const last=PROFILE||storedProf();
+    if(last&&last.role){p=Object.assign({},p,{role:last.role});}
+  }
+  if(!p.role)return;
   const before=roleKey();
   PROFILE=p;
+  saveProf(PROFILE);
   const u=sessUser();
   if(PROFILE.name||PROFILE.phone)saveSess(Object.assign({},SESS,{user:{name:PROFILE.name||u.name||"",phone:PROFILE.phone||u.phone||""}}));
   if(roleKey()!==before)applyRole();
@@ -506,6 +533,10 @@ function applyRole(){applying=true;try{applyRoleNow();}finally{applying=false;}}
 function applyRoleNow(){
   document.querySelector("nav").style.display="";
   $("suspendedCard").style.display="none";
+  if(SESS&&SESS.access_token&&!PROFILE){
+    const s=storedProf();
+    if(s&&s.role)PROFILE={role:s.role,name:s.name||"",phone:s.phone||""};
+  }
   const signedIn=!!(SESS&&SESS.access_token)&&!!PROFILE;
   if(!signedIn){
     $("who").style.display="none";
@@ -550,7 +581,7 @@ function applyRoleNow(){
     $("claimCard").style.display="none";
     $("staffPanel").style.display="block";
     applyOrderBan();
-    showTab("staff");
+    showTab(curTab()==="order"||curTab()==="mine"?curTab():"staff");
     showSub("orders");
   }else if(isEmployee()){
     $("tabOrder").style.display="";
@@ -564,7 +595,7 @@ function applyRoleNow(){
     $("claimCard").style.display="none";
     $("staffPanel").style.display="none";
     applyOrderBan();
-    showTab("driver");
+    showTab(curTab()==="order"||curTab()==="mine"||curTab()==="driver"?curTab():"driver");
   }else{
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
@@ -577,10 +608,13 @@ function applyRoleNow(){
     $("claimCard").style.display="block";
     $("staffPanel").style.display="none";
     applyOrderBan();
-    showTab(adminHash()?"staff":"order");
+    showTab(adminHash()?"staff":(curTab()==="mine"?"mine":"order"));
   }
 }
+let TAB="order";
+function curTab(){return TAB;}
 function showTab(which){
+  TAB=which;
   $("tabOrder").classList.toggle("on",which==="order");
   $("tabMine").classList.toggle("on",which==="mine");
   $("tabDriver").classList.toggle("on",which==="driver");
