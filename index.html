@@ -2584,6 +2584,7 @@ async function loadSettings(){
   try{
     let j=null;
     if(own){
+      if(!SUPPORT_WHATSAPP){try{const ps=await rpc("public_settings",{});SUPPORT_WHATSAPP=digitsOnly((ps&&ps.support_whatsapp)||"");}catch(e){}}
       if($("supPhone"))$("supPhone").value=SUPPORT_WHATSAPP||"";
       try{j=await srpc("owner_settings_any",{});}catch(e){j=null;}
       if(j&&j.support_whatsapp===undefined)j=null;
