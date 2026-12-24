@@ -1838,13 +1838,21 @@ function verifyLine(id){
   const v=VCODES[id];
   if(!v)return "";
   if(v.verified)return '<div style="font-size:12.5px;color:#0f6b46;font-weight:700;margin-top:4px">✓ تم التحقق من الرقم</div>';
-  return '<div style="font-size:12.5px;color:#8a5a12;font-weight:700;margin-top:4px">غير موثّق — كود التفعيل: <span style="font-family:monospace;font-size:14px;letter-spacing:2px">'+esc(v.verify_code||"")+'</span>'+
-    (v.verify_attempts?(' · محاولات غلط: '+esc(v.verify_attempts)):'')+
-    ' <button type="button" onclick="resetVerifyCode(\''+esc(id)+'\')" style="padding:3px 8px;border-radius:8px;border:1px solid #dfe5e1;background:#fff;font-size:12px;font-family:inherit">كود جديد</button></div>';
+  const tries=Number(v.verify_attempts||0);
+  const locked=tries>=5;
+  return '<div style="font-size:12.5px;color:'+(locked?"#a1201f":"#8a5a12")+';font-weight:700;margin-top:4px">غير موثّق — كود التفعيل: <span style="font-family:monospace;font-size:14px;letter-spacing:2px">'+esc(v.verify_code||"")+'</span>'+
+    (tries?(' · محاولات غلط: '+esc(tries)+(locked?' (مقفول)':'')):'')+
+    ' <button type="button" onclick="resetVerifyCode(\''+esc(id)+'\')" style="padding:3px 8px;border-radius:8px;border:1px solid #dfe5e1;background:#fff;font-size:12px;font-family:inherit">'+(locked?"فتح المحاولات":"كود جديد")+'</button></div>';
 }
 async function resetVerifyCode(id){
-  try{await srpc("staff_reset_verify",{p_user:id});toast("اتعمل كود جديد للحساب.");await loadVerifyCodes();renderCustomers();}
-  catch(e){toast("مش قادر أعمل كود جديد.");}
+  try{
+    const r=await srpc("staff_reset_verify",{p_user:id});
+    toast("اتفتحت المحاولات واتعمل كود جديد"+(r&&r.verify_code?(" — "+r.verify_code):"")+".");
+    await loadVerifyCodes();renderCustomers();
+  }catch(e){
+    const t=String(e);
+    toast(t.indexOf("unauthorized")>-1?"الفتح للمالك بس.":"مش قادر أفتح المحاولات.");
+  }
 }
 function saveLastOrder(){
   try{
