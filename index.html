@@ -676,11 +676,28 @@ function isBlocked(){
   if(PROFILE.banned_until){const t=new Date(PROFILE.banned_until).getTime();if(t>Date.now())return true;}
   return false;
 }
+let BANINFO=null;
+async function loadBanInfo(){
+  try{BANINFO=await srpc("my_ban_reason",{});}catch(e){BANINFO=null;}
+  try{paintBan();}catch(e){}
+  try{
+    const sc=$("suspendedCard");
+    if(sc&&sc.style.display!=="none"&&isSuspended()){
+      sc.innerHTML='<div style="font-weight:700;margin-bottom:8px">حسابك موقوف</div><div style="font-size:14px;color:#3c4a42">'+esc(suspText())+'</div>'+supportLink();
+    }
+  }catch(e){}
+}
+function banReasonOf(kind){
+  const b=BANINFO||{};
+  if(kind==="orders")return (b.order_ban_reason||"").trim();
+  return (b.ban_reason||"").trim();
+}
+function supportTail(){
+  return SUPPORT_WHATSAPP?(" كلّم الدعم على واتساب "+SUPPORT_WHATSAPP+"."):" كلّم الدعم.";
+}
 function banText(){
-  const u=sessUser();
-  let s="حسابك موقوف. كلّم الدعم";
-  if(SUPPORT_WHATSAPP)s+=" على واتساب "+SUPPORT_WHATSAPP;
-  return s+".";
+  const r=banReasonOf("account");
+  return (r?("حسابك موقوف — السبب: "+r+"."):"حسابك موقوف.")+supportTail();
 }
 function paintBan(){
   const b=$("banBanner");
@@ -715,6 +732,7 @@ async function afterAuth(j,fallbackName,fallbackPhone){
 }
 async function refreshMe(){
   try{
+    try{await loadBanInfo();}catch(e){}
     const p=await srpc("me",{});
     if(p&&p.role){
       PROFILE=p;
@@ -920,12 +938,15 @@ function supportLink(){
 }
 function suspText(){
   const p=PROFILE||{};
-  if(p.banned_until&&new Date(p.banned_until).getTime()>Date.now())return "الحساب موقوف لحد "+tsAr(p.banned_until)+". كلّم الدعم لو محتاج حاجة.";
-  return "الحساب موقوف نهائي. كلّم الدعم لو محتاج حاجة.";
+  const r=banReasonOf("account");
+  const tail=(r?(" — السبب: "+r+"."):"")+" كلّم الدعم لو محتاج حاجة.";
+  if(p.banned_until&&new Date(p.banned_until).getTime()>Date.now())return "الحساب موقوف لحد "+tsAr(p.banned_until)+"."+tail;
+  return "الحساب موقوف نهائي."+tail;
 }
 function orderBanText(){
+  const rr=banReasonOf("orders");
   const p=PROFILE||{};
-  if(p.order_ban_until&&new Date(p.order_ban_until).getTime()>Date.now())return "الحساب محظور من الطلبات لحد "+tsAr(p.order_ban_until)+".";
+  if(p.order_ban_until&&new Date(p.order_ban_until).getTime()>Date.now())return (rr?("مش مسموح تطلب — السبب: "+rr+". "):"")+"الحساب محظور من الطلبات لحد "+tsAr(p.order_ban_until)+".";
   return "الحساب محظور من الطلبات.";
 }
 function applyOrderBan(){
@@ -950,10 +971,26 @@ function banState(p){
   }
   return out.join(" — ");
 }
+var BAN_PRESETS=["تقييم كاذب","سوء استخدام","اسم مخالف","مخالفة الشروط","طلبات وهمية"];
+function banReasonPick(id){
+  const sel=document.getElementById("banreason-"+id),txt=document.getElementById("banreasonx-"+id);
+  if(!sel||!txt)return;
+  if(sel.value&&sel.value!=="__other")txt.value=sel.value;
+  else if(sel.value==="__other"){txt.value="";try{txt.focus();}catch(e){}}
+}
 function banBlock(p){
   const st=banState(p);
+  const opts=BAN_PRESETS.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join("");
   return `<div class="banbox">
     <div class="banstate">${st?esc(st):"الحساب شغال عادي"}</div>
+    ${p.order_ban_reason?`<div class="hint" style="color:#a12020">سبب الحظر من الطلبات: ${esc(p.order_ban_reason)}</div>`:""}
+    ${p.ban_reason?`<div class="hint" style="color:#a12020">سبب إيقاف الحساب: ${esc(p.ban_reason)}</div>`:""}
+    <label style="margin-top:10px">سبب الحظر</label>
+    <select id="banreason-${p.id}" onchange="banReasonPick('${p.id}')">
+      <option value="">اختار سبب</option>${opts}
+      <option value="__other">سبب تاني (اكتبه)</option>
+    </select>
+    <input id="banreasonx-${p.id}" placeholder="اكتب السبب اللي هيشوفه العميل" style="margin-top:6px">
     <div class="inline" style="margin-top:8px">
       <input id="banmin-${p.id}" inputmode="numeric" value="60" placeholder="المدة بالدقايق">
       <button class="primary" onclick="banUser('${p.id}','orders')">حظر من الطلبات</button>
@@ -962,12 +999,18 @@ function banBlock(p){
       <button onclick="banUser('${p.id}','account')">إيقاف الحساب</button>
       <button onclick="banUser('${p.id}','clear')">رفع الحظر</button>
     </div>
-    <div class="hint">المدة بالدقايق (1440 = يوم). لو الخانة فاضية أو 0 يبقى الحظر نهائي.</div>
+    <div class="hint">المدة بالدقايق (1440 = يوم). لو الخانة فاضية أو 0 يبقى الحظر نهائي. السبب مطلوب قبل الحظر.</div>
   </div>`;
 }
 let pendingBan=null;
 async function banUser(id,kind){
   let minutes=null;
+  let reason="";
+  if(kind!=="clear"){
+    const sel=document.getElementById("banreason-"+id),txt=document.getElementById("banreasonx-"+id);
+    reason=(txt&&txt.value?txt.value:"").trim()||(sel&&sel.value&&sel.value!=="__other"?sel.value:"");
+    if(!reason){toast("اكتب سبب الحظر الأول — العميل هيشوفه.");try{if(txt)txt.focus();}catch(e){}return;}
+  }
   if(kind!=="clear"){
     const el=$("banmin-"+id);
     const raw=el?el.value.trim():"";
@@ -987,7 +1030,8 @@ async function banUser(id,kind){
   }
   try{
     await srpc("staff_ban",{p_user:id,p_kind:kind,p_minutes:minutes});
-    await logUserEvent(id,kind==="clear"?"unban":"ban",kind==="orders"?"من الطلبات":(kind==="account"?"إيقاف الحساب":"رفع الحظر"));
+    try{await srpc("staff_set_ban_note",{p_user:id,p_kind:kind,p_reason:kind==="clear"?null:reason});}catch(e){}
+    await logUserEvent(id,kind==="clear"?"unban":"ban",(kind==="orders"?"من الطلبات":(kind==="account"?"إيقاف الحساب":"رفع الحظر"))+(kind==="clear"?"":(" — "+reason)));
     toast(kind==="clear"?"اترفع الحظر.":"اتحدّث.");
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
@@ -3106,6 +3150,16 @@ $("addAreaBtn").onclick=async()=>{const n=$("newArea").value.trim(),f=Number($("
   $("newArea").value="";$("newFee").value="";await loadAreas();};
 
 /* ---------- banned accounts ---------- */
+let BANNOTES={};
+async function loadBanNotes(){try{const n=await srpc("staff_ban_notes",{});BANNOTES={};(n||[]).forEach(function(x){BANNOTES[x.id]=x;});}catch(e){BANNOTES={};}}
+function banNoteHtml(p,kind){
+  const n=BANNOTES[p.id];if(!n)return "";
+  const reason=(kind==="orders"?n.order_ban_reason:n.ban_reason)||"";
+  if(!reason)return "";
+  const by=(kind==="orders"?n.order_ban_by_name:n.ban_by_name)||"";
+  const at=(kind==="orders"?n.order_ban_at:n.ban_at)||"";
+  return '<div class="hint" style="color:#a12020">السبب: '+esc(reason)+(by?(' — كتبه '+esc(by)):"")+(at?(' · '+esc(tsAr(at))):"")+'</div>';
+}
 function banList(title,arr,untilFn){
   if(!arr||!arr.length)return `<div style="margin-bottom:12px"><div style="font-weight:700;font-size:14px;margin-bottom:4px">${title}</div><div class="hint">مفيش حد.</div></div>`;
   return `<div style="margin-bottom:12px"><div style="font-weight:700;font-size:14px;margin-bottom:4px">${title}</div>`+
@@ -3114,6 +3168,7 @@ function banList(title,arr,untilFn){
       return `<div class="person" style="padding:9px">
         <h3 style="font-size:14px">${esc(p.name||"")}</h3>
         <p>${esc(p.phone||"")}${u?" — لحد "+esc(tsAr(u)):""}</p>
+        ${banNoteHtml(p,title.indexOf("الطلبات")>-1?"orders":"account")}
         <div class="row"><button onclick="liftBan('${p.id}')">رفع الحظر</button></div>
       </div>`;
     }).join("")+`</div>`;
@@ -3123,6 +3178,7 @@ async function loadBans(){
   if(!box)return;
   box.innerHTML='<div class="hint">جاري التحميل...</div>';
   try{
+    await loadBanNotes();
     const b=await srpc("owner_bans",{});
     const ob=(b&&b.orders_banned)||[];
     const su=(b&&b.suspended)||[];
