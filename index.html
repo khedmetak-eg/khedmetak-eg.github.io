@@ -3560,7 +3560,7 @@ function askDelRating(code){
   srpc("staff_delete_rating",{p_id:code}).then(function(){
     toast("اتحذف التقييم.");
     logSite("rating_deleted","حذف تقييم أوردر "+code,code);
-    try{if(document.getElementById("staffOrders")&&document.getElementById("staffOrders").offsetParent)renderStaffOrders();}catch(e){}
+    try{if(typeof renderStaffOrders==="function")renderStaffOrders();}catch(e){}
   }).catch(function(e){
     var t=String(e);
     toast(t.indexOf("unauthorized")>-1?"ده للمالك والأدمن بس.":(t.indexOf("not_found")>-1?"التقييم مش موجود، اعرض الصفحة تاني.":"مش قادر أحذف التقييم."));
