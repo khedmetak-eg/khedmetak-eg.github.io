@@ -799,11 +799,52 @@ function mapsLink(o){
   if(o.lat==null||o.lng==null)return "";
   return "https://maps.google.com/?q="+o.lat+","+o.lng;
 }
+function cancelLeft(o){
+  if(!o.cancel_until)return 0;
+  const t=new Date(o.cancel_until).getTime();
+  if(isNaN(t))return 0;
+  return Math.max(0,Math.ceil((t-Date.now())/1000));
+}
+function canCancelNow(o){
+  if(o.can_cancel===false)return false;
+  if(o.can_cancel===true)return true;
+  if(["new","assigned","accepted"].indexOf(o.status)<0)return false;
+  return cancelLeft(o)>0;
+}
+function cancelBlock(o){
+  if(!canCancelNow(o))return "";
+  const left=cancelLeft(o);
+  if(left<=0)return '<div class="hint" style="margin-top:8px">خلص وقت الإلغاء</div>';
+  return '<div class="row" style="margin-top:8px" data-cancel-until="'+esc(o.cancel_until||"")+'">'+
+    '<button type="button" onclick="cancelOrder('+o.id+')">إلغاء الطلب <span class="cd">('+left+')</span></button></div>';
+}
+let CANCEL_TIMER=null;
+function startCancelTicker(){
+  if(CANCEL_TIMER)return;
+  CANCEL_TIMER=setInterval(tickCancels,1000);
+}
+function tickCancels(){
+  const nodes=document.querySelectorAll("[data-cancel-until]");
+  if(!nodes.length){clearInterval(CANCEL_TIMER);CANCEL_TIMER=null;return;}
+  nodes.forEach(function(n){
+    const until=new Date(n.getAttribute("data-cancel-until")||"").getTime();
+    const left=isNaN(until)?0:Math.max(0,Math.ceil((until-Date.now())/1000));
+    const btn=n.querySelector("button");
+    const cd=n.querySelector(".cd");
+    if(left<=0){
+      n.removeAttribute("data-cancel-until");
+      n.innerHTML='<span class="hint">خلص وقت الإلغاء</span>';
+    }else if(cd){
+      cd.textContent="("+left+")";
+    }
+  });
+}
 async function cancelOrder(id){
   try{await srpc("customer_cancel_order",{p_id:id});toast("اتلغى الطلب.");renderMine();}
   catch(e){
     const t=String(e);
-    if(t.indexOf("cannot_cancel")>-1)toast("مينفعش تلغي الطلب دلوقتي — كلّم الدعم.");
+    if(t.indexOf("too_late")>-1){toast("خلص وقت الإلغاء، الأوردر اتقفل.");renderMine(true);}
+    else if(t.indexOf("cannot_cancel")>-1)toast("مينفعش تلغي الطلب دلوقتي — كلّم الدعم.");
     else if(t.indexOf("not_found")>-1)toast("الطلب مش موجود.");
     else toast("مش قادر ألغي الطلب، جرب تاني.");
   }
@@ -961,9 +1002,9 @@ async function renderMine(quiet){
         <p>توصيل ${esc(o.delivery_fee)} ج.م</p>
         ${driverBlock}
         ${o.status==="cancelled"?`<div class="adminnote" style="background:#eef0ef;border-color:#d8ddda;color:#5a625d">الطلب ده اتلغى.</div>`:""}
-        ${(o.status==="new"||o.status==="assigned"||o.status==="accepted")?`<div class="row" style="margin-top:8px"><button type="button" onclick="cancelOrder(${o.id})">إلغاء الطلب</button></div>`:""}
+        ${cancelBlock(o)}
         ${o.status==="delivered"?starsRow(o):""}
-        <div class="row" style="margin-top:8px"><button type="button" onclick="reorderAt(${oi})">اطلب تاني</button></div>
+        <div class="row" style="margin-top:8px"><button type="button" onclick="reorderAt(${oi})">اطلب نفس الأوردر تاني</button></div>
       </div>`;
     }).join("");
     if(changed.length){
@@ -973,6 +1014,7 @@ async function renderMine(quiet){
       });
       mineNotice();
     }
+    startCancelTicker();
   }catch(e){
     if(String(e).indexOf("noauth")>-1){recheckRole();}
     if(!quiet)list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
