@@ -38,7 +38,7 @@ button.primary:disabled{opacity:.5}
 .s-new{background:#fff8d6;color:#7a6400}.s-accepted{background:#e6f6ee;color:#0f6b46}
 .s-delivered{background:#e8eef4;color:#33506b}.s-rejected{background:#fdeaea;color:#a12020}
 .s-held{background:#fdf0e3;color:#8a5a12}.s-assigned{background:#eaf0fd;color:#2a4a8a}
-.s-delivering{background:#f3e8fd;color:#5c2a8a}
+.s-delivering{background:#f3e8fd;color:#5c2a8a}.s-cancelled{background:#eef0ef;color:#5a625d}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .row button{padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;font-family:inherit}
 .hint{font-size:12px;color:#6a776f;margin-top:6px}
@@ -97,6 +97,8 @@ button.primary:disabled{opacity:.5}
       <label>المنطقة</label><select id="area"><option value="">اختار المنطقة</option></select>
       <div class="fee" id="feeBox"></div>
       <label>العنوان بالتفصيل</label><textarea id="address" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea>
+      <div class="row" style="margin-top:6px"><button type="button" id="locBtn" onclick="pickLocation()">حدد موقعي</button></div>
+      <div id="locBox" style="display:none;margin-top:6px;font-size:13px;color:#3c4a42"></div>
       <label>نوع الخدمة</label><select id="service"><option value="">اختار الخدمة</option></select>
       <label>من محل معين ولا أي محل؟</label>
       <select id="shopType"><option value="any">أي محل</option><option value="specific">محل معين</option></select>
@@ -151,7 +153,7 @@ button.primary:disabled{opacity:.5}
           <option value="delivering">قيد التوصيل</option>
           <option value="delivered">تم التسليم</option>
           <option value="held">معلّق</option>
-          <option value="rejected">مرفوض</option>
+          <option value="rejected">مرفوض</option><option value="cancelled">ملغي</option>
         </select>
         <div class="hint" id="ordersCount"></div>
       </div>
@@ -688,6 +690,53 @@ function serviceIdByName(name){
   }
   return "";
 }
+let PICK=null;
+function pickLocation(){
+  const box=$("locBox");
+  if(!box)return;
+  if(!navigator.geolocation){box.style.display="block";box.textContent="الجهاز مش بيدعم تحديد الموقع، اكتب العنوان بالتفصيل.";return;}
+  box.style.display="block";box.textContent="بحدد موقعك...";
+  navigator.geolocation.getCurrentPosition(function(pos){
+    PICK={lat:pos.coords.latitude,lng:pos.coords.longitude};
+    box.innerHTML='<div style="color:#0f6b46;font-weight:700">تم تحديد موقعك ✓</div><div style="font-size:12px;color:#5a6b60">'+PICK.lat.toFixed(5)+', '+PICK.lng.toFixed(5)+'</div><div class="row" style="margin-top:6px"><a href="https://maps.google.com/?q='+PICK.lat+','+PICK.lng+'" style="'+waStyle+'">شوف على الخريطة</a><button type="button" onclick="clearPick()">مسح</button></div>';
+  },function(){
+    box.style.display="block";
+    box.textContent="مش قادر أجيب موقعك. اتأكد إن التطبيق مسموح له يستخدم الموقع، أو اكتب العنوان بالتفصيل.";
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+function clearPick(){
+  PICK=null;
+  const box=$("locBox");
+  if(box){box.style.display="none";box.innerHTML="";}
+}
+function mapsLink(o){
+  if(o.lat==null||o.lng==null)return "";
+  return "https://maps.google.com/?q="+o.lat+","+o.lng;
+}
+async function cancelOrder(id){
+  try{await srpc("customer_cancel_order",{p_id:id});toast("اتلغى الطلب.");renderMine();}
+  catch(e){
+    const t=String(e);
+    if(t.indexOf("cannot_cancel")>-1)toast("مينفعش تلغي الطلب دلوقتي — كلّم الدعم.");
+    else if(t.indexOf("not_found")>-1)toast("الطلب مش موجود.");
+    else toast("مش قادر ألغي الطلب، جرب تاني.");
+  }
+}
+async function rateOrder(id,n){
+  try{await srpc("rate_order",{p_id:id,p_stars:n});toast("شكراً لتقييمك.");renderMine();}
+  catch(e){
+    const t=String(e);
+    if(t.indexOf("bad_stars")>-1)toast("التقييم من 1 لـ 5 نجوم.");
+    else if(t.indexOf("not_allowed")>-1)toast("التقييم متاح بعد التسليم بس.");
+    else toast("مش قادر أسجل التقييم، جرب تاني.");
+  }
+}
+function starsRow(o){
+  const mine=Number(o.my_stars||0);
+  let b="";
+  for(let i=1;i<=5;i++)b+='<button type="button" onclick="rateOrder('+o.id+','+i+')" style="background:none;border:none;font-size:24px;line-height:1;color:'+(i<=mine?"#e0a800":"#c9d2cc")+';padding:0 2px">★</button>';
+  return '<div style="margin-top:8px"><div class="hint">'+(mine?"تقييمك للمندوب: "+mine+" من 5":"قيّم المندوب بعد التسليم")+'</div><div>'+b+'</div></div>';
+}
 function reorderAt(i){
   const o=(MINE||[])[i];
   if(!o){toast("مش قادر أجيب الطلب.");return;}
@@ -729,13 +778,14 @@ $("submitBtn").onclick=async()=>{
   const body={p_name:$("name").value.trim(),p_phone:$("phone").value.trim(),p_landline:$("landline").value.trim()||null,
     p_area:Number($("area").value)||null,p_address:$("address").value.trim(),p_service:Number($("service").value)||null,
     p_shop_type:$("shopType").value,p_shop_name:$("shopName").value.trim()||null,p_details:$("details").value.trim(),p_notes:$("notes").value.trim()};
+  if(PICK){body.p_lat=PICK.lat;body.p_lng=PICK.lng;}
   if(!body.p_name||!body.p_phone||!body.p_area||!body.p_address||!body.p_details){m.className="msg err";m.textContent="لازم تكمل الاسم والموبايل والمنطقة والعنوان وتفاصيل الطلب.";return;}
   $("submitBtn").disabled=true;
   try{
     const code=await srpc("place_order",body);
     saveLastOrder();
     m.className="msg ok";m.textContent="تم استلام طلبك — كود الطلب "+code;
-    ["name","phone","landline","address","details","notes","shopName"].forEach(i=>$(i).value="");$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";
+    ["name","phone","landline","address","details","notes","shopName"].forEach(i=>$(i).value="");$("area").value="";$("service").value="";$("feeBox").style.display="none";$("submitBtn").textContent="أكد الطلب";clearPick();
     const u=sessUser();if(u.name)$("name").value=u.name;if(u.phone)$("phone").value=u.phone;
   }catch(e){
     const t=String(e);
@@ -750,7 +800,7 @@ $("submitBtn").onclick=async()=>{
 
 /* ---------- my orders (customer / employee) ---------- */
 function fmtDate(s){try{const d=new Date(s);return d.toLocaleDateString("ar-EG",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"})+" · "+d.toLocaleTimeString("ar-EG",{timeZone:TZ,hour:"2-digit",minute:"2-digit"});}catch(e){return s||"";}}
-function st(s){return {new:"جديد",accepted:"مقبول",held:"معلّق",rejected:"مرفوض",delivered:"تم التسليم",assigned:"متعيّن",delivering:"قيد التوصيل"}[s]||s;}
+function st(s){return {new:"جديد",accepted:"مقبول",held:"معلّق",rejected:"مرفوض",delivered:"تم التسليم",assigned:"متعيّن",delivering:"قيد التوصيل",cancelled:"ملغي"}[s]||s;}
 function money(n){const v=Number(n||0);return (Math.round(v*100)/100)+" ج.م";}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 async function renderMine(){
@@ -793,6 +843,9 @@ async function renderMine(){
         ${o.details?`<p>${esc(o.details)}</p>`:""}
         <p>توصيل ${esc(o.delivery_fee)} ج.م</p>
         ${driverBlock}
+        ${o.status==="cancelled"?`<div class="adminnote" style="background:#eef0ef;border-color:#d8ddda;color:#5a625d">الطلب ده اتلغى.</div>`:""}
+        ${(o.status==="new"||o.status==="assigned"||o.status==="accepted")?`<div class="row" style="margin-top:8px"><button type="button" onclick="cancelOrder(${o.id})">إلغاء الطلب</button></div>`:""}
+        ${o.status==="delivered"?starsRow(o):""}
         <div class="row" style="margin-top:8px"><button type="button" onclick="reorderAt(${oi})">اطلب تاني</button></div>
       </div>`;
     }).join("");
@@ -838,6 +891,14 @@ function showDriverBanner(n){
   b.textContent="وصل طلب جديد"+(n>1?" ("+n+" طلبات)":"")+" — تحت في القايمة.";
   clearTimeout(b._t);b._t=setTimeout(function(){b.style.display="none";},9000);
 }
+async function driverHandover(){
+  try{
+    const r=await srpc("driver_handover",{});
+    toast("اتسجل تسليم "+(Number(r&&r.count)||0)+" طلب — "+(Number(r&&r.total)||0)+" ج.م.");
+    SEEN_IDS=null;
+    await renderDriverOrders(true);
+  }catch(e){toast("مش قادر أسجل تسليم الكاش، جرب تاني.");}
+}
 async function renderDriverOrders(quiet){
   const box=$("driverList");
   if(!box)return;
@@ -848,38 +909,53 @@ async function renderDriverOrders(quiet){
     if(!quiet)box.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
     return;
   }
+  let stats=null;
+  try{stats=await srpc("driver_stats",{});}catch(e){}
+  const live=rows.filter(function(o){return o.status!=="cancelled";});
   const ids=rows.map(function(r){return String(r.id);});
   if(SEEN_IDS){
     const fresh=ids.filter(function(i){return SEEN_IDS.indexOf(i)<0;});
     if(fresh.length){beep();vibrate();showDriverBanner(fresh.length);}
   }
   SEEN_IDS=ids;
-  box.innerHTML=driverSummaryCard(rows)+(rows.length?rows.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
+  box.innerHTML=driverSummaryCard(rows,stats)+(live.length?live.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
 }
 function cairoDay(v){
   try{return new Date(v).toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});}catch(e){return "";}
 }
-function driverSummaryCard(rows){
+function driverSummaryCard(rows,stats){
   const today=cairoDay(new Date());
   const month=today.slice(0,7);
   const commission=Number((PROFILE&&PROFILE.commission)||0);
-  let dToday=0,dMonth=0,cashToday=0;
+  let dToday=0,dMonth=0,cashToday=0,cashHanded=0;
   rows.forEach(function(o){
     if(o.status!=="delivered")return;
     const d=cairoDay(o.created_at);
     if(d===today)dToday++;
     if(d.slice(0,7)===month)dMonth++;
-    if(d===today)cashToday+=Number(o.cash_collected||0);
+    const cash=Number(o.cash_collected||0);
+    if(d===today)cashToday+=cash;
+    if(o.cash_handed_at)cashHanded+=cash;
   });
+  const cashInHand=Math.max(0,cashToday-cashHanded);
   const earnToday=dToday*commission, earnMonth=dMonth*commission;
+  const avg=stats?Number(stats.avg_stars||0):0;
+  const ratings=stats?Number(stats.ratings||0):0;
+  const starsLine='<div class="stat"><span>تقييم العملاء'+(ratings?" ("+ratings+" تقييم)":"")+'</span><b>'+(ratings?("★ "+avg.toFixed(1)):"لسه مفيش تقييم")+'</b></div>';
   return `<div class="card">
     <div style="font-weight:700;margin-bottom:6px">ملخص النهارده</div>
     <div class="stat"><span>توصيلات النهارده</span><b>${dToday}</b></div>
     <div class="stat"><span>عمولتك النهارده (${commission} ج.م لكل توصيل)</span><b>${earnToday} ج.م</b></div>
     <div class="stat"><span>توصيلات الشهر</span><b>${dMonth}</b></div>
     <div class="stat"><span>عمولتك في الشهر</span><b>${earnMonth} ج.م</b></div>
-    <div class="stat"><span>الكاش اللي معاك النهارده</span><b>${cashToday} ج.م</b></div>
-    <div class="row" style="margin-top:8px"><button type="button" onclick="copyDaySummary()">نسخ ملخص اليوم</button></div>
+    ${starsLine}
+    <div class="stat"><span>كاش محصّل النهارده</span><b>${cashToday} ج.م</b></div>
+    <div class="stat"><span>اتسلّم للإدارة</span><b>${cashHanded} ج.م</b></div>
+    <div class="stat"><span>الكاش اللي معاك دلوقتي</span><b>${cashInHand} ج.م</b></div>
+    <div class="row" style="margin-top:8px">
+      ${cashInHand>0?`<button type="button" onclick="driverHandover()">سلّمت الكاش</button>`:""}
+      <button type="button" onclick="copyDaySummary()">نسخ ملخص اليوم</button>
+    </div>
   </div>`;
 }
 function copyDaySummary(){
@@ -907,12 +983,15 @@ function empCard(o){
     ${o.notes?`<p class="hint">${esc(o.notes)}</p>`:""}
     ${(function(){
       const ph=custNum(o.phone||"");
-      if(!ph)return "";
+      const map=mapsLink(o);
+      const mapBtn=map?`<a href="${map}" style="${waStyle}">افتح الخريطة</a>`:"";
+      if(!ph)return map?`<div class="row">${mapBtn}</div>`:"";
       const txt=encodeURIComponent("السلام عليكم، أنا مندوب خدمتك بخصوص طلبك "+(o.code||""));
       return `<div class="row">
         <a href="https://wa.me/${ph}?text=${txt}" style="${waStyle}">واتساب العميل</a>
         <button type="button" onclick="copyNum('${esc(String(o.phone||""))}','العميل')" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">نسخ رقم العميل</button>
         <a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a>
+        ${mapBtn}
       </div>`;
     })()}
     ${o.staff_note?`<div class="adminnote">رسالة من الإدارة: ${esc(o.staff_note)}</div>`:""}
@@ -1012,7 +1091,8 @@ function staffCard(o){
     <p>${o.shop_type==="specific"?"محل: "+esc(o.shop_name||""):"أي محل"} — توصيل ${esc(o.delivery_fee)} ج.م</p>
     <p>${esc(o.details||"")}</p>
     ${o.notes?`<p class="hint">ملاحظات: ${esc(o.notes)}</p>`:""}
-    <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}</p>
+    <p>المندوب: ${o.driver?esc(o.driver):"مش متعيّن"}${o.cash_collected!=null?" — كاش: "+esc(o.cash_collected)+" ج.م":""}${o.cash_handed_at?" — اتسلّم "+esc(fmtDate(o.cash_handed_at)):""}</p>
+    ${(o.stars!=null&&o.stars!=="")?`<p>تقييم العميل: ${"★".repeat(Number(o.stars))} (${esc(o.stars)}/5)</p>`:""}
     ${o.staff_note?`<div class="adminnote">رسالة للمندوب: ${esc(o.staff_note)}</div>`:""}
     <div class="row" style="margin-top:8px"><a href="${waLink(o.phone,waStatusMsg(o))}" style="${waStyle}">واتساب بحالة الطلب</a></div>
     <div class="inline" style="margin-top:8px">
