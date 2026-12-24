@@ -154,6 +154,7 @@ button.primary:disabled{opacity:.5}
       <div class="card">
         <div class="hint">المندوب لازم يسجل حساب عادي في التطبيق الأول (زي العميل)، وبعدها ترقّيه لمندوب من هنا. بعد الترقية يقفل التطبيق ويفتحه تاني عشان يشوف شاشته.</div>
       </div>
+      <div class="card" id="statementBox" style="display:none"></div>
       <div class="card">
         <div style="font-weight:700;margin-bottom:8px">المندوبين</div>
         <div id="employeesList"></div>
@@ -822,6 +823,7 @@ function personCard(p,kind){
       <button onclick="setActive('${p.id}',${p.active===false?"true":"false"})">${p.active===false?"تشغيل الحساب":"إيقاف الحساب"}</button>
       <button onclick="quickRole('${p.id}','customer')">تخفيض لعميل</button>
       <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
+      <button onclick="openStatement('${p.id}','${esc(p.name||"")}')">كشف حساب</button>
       ${deleteUserBtn(p)}
     </div>
     ${banBlock(p)}
@@ -1052,6 +1054,50 @@ async function liftBan(id){
   }catch(e){toast("مش قادر أرفع الحظر.");}
 }
 
+let ST_USER=null,ST_NAME="";
+async function openStatement(id,name){
+  ST_USER=id;ST_NAME=name||"";
+  const box=$("statementBox");
+  if(!box)return;
+  box.style.display="block";
+  box.innerHTML=`<div style="font-weight:700;margin-bottom:8px">كشف حساب: ${esc(ST_NAME)}</div>
+    <label>اليوم</label><input id="stDate" type="date" value="${todayISO()}">
+    <button class="primary" id="stBtn">اعرض</button>
+    <div id="stBody"></div>`;
+  $("stBtn").onclick=function(){loadStatement();};
+  try{box.scrollIntoView({behavior:"smooth",block:"start"});}catch(e){}
+  await loadStatement();
+}
+async function loadStatement(){
+  const body=$("stBody");
+  if(!body||!ST_USER)return;
+  const d=($("stDate")&&$("stDate").value)||todayISO();
+  body.innerHTML='<div class="hint">جاري التحميل...</div>';
+  try{
+    const s=await srpc("staff_statement",{p_user:ST_USER,p_from:d,p_to:d});
+    const areas=(s.areas||[]).map(function(a){return `<div class="stat"><span>${esc(a.area||"—")}</span><b>${esc(a.n)}</b></div>`;}).join("");
+    const orders=(s.orders||[]).map(function(o){return `<div class="stat"><span>${esc(o.code)} — ${esc(st(o.status))}${o.area?" — "+esc(o.area):""}</span><b>${esc(o.delivery_fee)} ج.م</b></div>`;}).join("");
+    body.innerHTML=`
+      <div class="stat"><span>عدد الطلبات</span><b>${esc(s.orders_total)}</b></div>
+      <div class="stat"><span>تم التسليم</span><b>${esc(s.orders_delivered)}</b></div>
+      <div class="stat"><span>رسوم التوصيل</span><b>${money(s.fees)}</b></div>
+      <div class="stat"><span>الكاش المحصّل</span><b>${money(s.cash)}</b></div>
+      <div class="stat"><span>العمولة (${esc(s.commission_per_delivery)} لكل توصيل)</span><b>${money(s.commissions)}</b></div>
+      <label>المرتب الشهري</label>
+      <div class="inline"><input id="stSalary" inputmode="decimal" value="${esc(s.salary_monthly||0)}"><button class="primary" onclick="saveSalary()">حفظ</button></div>
+      <div style="font-weight:700;margin-top:14px">المناطق</div>
+      ${areas||'<div class="hint">مفيش.</div>'}
+      <div style="font-weight:700;margin-top:14px">الطلبات</div>
+      ${orders||'<div class="hint">مفيش.</div>'}`;
+  }catch(e){body.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب الكشف، جرب تاني.</div>';}
+}
+async function saveSalary(){
+  const el=$("stSalary");
+  const v=Number(el?el.value:"");
+  if(isNaN(v)||v<0){toast("المرتب مش مظبوط.");return;}
+  try{await srpc("staff_set_salary",{p_user:ST_USER,p_amount:v});toast("اتحفظ المرتب.");}
+  catch(e){toast("مش قادر أحفظ المرتب.");}
+}
 let pendingDelUser=null;
 function askDeleteUser(id,name){
   const btn=$("delu-"+id);
