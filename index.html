@@ -207,6 +207,10 @@ button.primary:disabled{opacity:.5}
         <div class="msg" id="setMsg"></div>
       </div>
       <div class="card">
+        <div style="font-weight:700;margin-bottom:8px">الحسابات المحظورة</div>
+        <div id="bansBox"></div>
+      </div>
+      <div class="card">
         <div style="font-weight:700;margin-bottom:8px">المناطق والأسعار</div>
         <div id="areasAdmin"></div>
         <label>منطقة جديدة</label>
@@ -455,6 +459,7 @@ async function banUser(id,kind){
     toast(kind==="clear"?"اترفع الحظر.":"اتحدّث.");
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
+    if($("subSet").style.display!=="none")loadBans();
   }catch(e){toast("مش قادر أعدّل الحساب.");}
 }
 function adminHash(){return (location.hash||"").toLowerCase().indexOf("admin")>-1;}
@@ -992,6 +997,43 @@ $("setPinBtn").onclick=async()=>{
 async function delArea(id){await rpc("owner_del_area",{p_pin:getPin(),p_id:id});await loadAreas();}
 $("addAreaBtn").onclick=async()=>{const n=$("newArea").value.trim(),f=Number($("newFee").value);if(!n||!f)return;await rpc("owner_add_area",{p_pin:getPin(),p_name:n,p_fee:f});$("newArea").value="";$("newFee").value="";await loadAreas();};
 
+/* ---------- banned accounts ---------- */
+function banList(title,arr,untilFn){
+  if(!arr||!arr.length)return `<div style="margin-bottom:12px"><div style="font-weight:700;font-size:14px;margin-bottom:4px">${title}</div><div class="hint">مفيش حد.</div></div>`;
+  return `<div style="margin-bottom:12px"><div style="font-weight:700;font-size:14px;margin-bottom:4px">${title}</div>`+
+    arr.map(function(p){
+      const u=untilFn(p);
+      return `<div class="person" style="padding:9px">
+        <h3 style="font-size:14px">${esc(p.name||"")}</h3>
+        <p>${esc(p.phone||"")}${u?" — لحد "+esc(tsAr(u)):""}</p>
+        <div class="row"><button onclick="liftBan('${p.id}')">رفع الحظر</button></div>
+      </div>`;
+    }).join("")+`</div>`;
+}
+async function loadBans(){
+  const box=$("bansBox");
+  if(!box)return;
+  box.innerHTML='<div class="hint">جاري التحميل...</div>';
+  try{
+    const b=await srpc("owner_bans",{});
+    const ob=(b&&b.orders_banned)||[];
+    const su=(b&&b.suspended)||[];
+    const pe=(b&&b.permanent)||[];
+    box.innerHTML=banList("محظورين من الطلبات",ob,function(p){return p.order_ban_until;})
+      +banList("موقوفين مؤقتًا",su,function(p){return p.banned_until;})
+      +banList("موقوفين نهائيًا",pe,function(){return null;});
+  }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب قايمة المحظورين.</div>';}
+}
+async function liftBan(id){
+  try{
+    await srpc("staff_ban",{p_user:id,p_kind:"clear",p_minutes:null});
+    toast("اترفع الحظر.");
+    await loadBans();
+    if($("subCust").style.display!=="none")renderCustomers();
+    if($("subStaff").style.display!=="none")renderPeople();
+  }catch(e){toast("مش قادر أرفع الحظر.");}
+}
+
 /* ---------- subtabs ---------- */
 function showSub(which){
   const map={orders:"subOrders",staff:"subStaff",customers:"subCust",reports:"subRep",settings:"subSet"};
@@ -1004,7 +1046,7 @@ function showSub(which){
   if(which==="staff")renderPeople();
   if(which==="customers")renderCustomers();
   if(which==="reports"){if(!$("repFrom").value){$("repFrom").value=monthStartISO();$("repTo").value=todayISO();}loadReport();}
-  if(which==="settings")loadSettings();
+  if(which==="settings"){loadSettings();loadBans();}
 }
 $("subOrdersBtn").onclick=()=>showSub("orders");
 $("subStaffBtn").onclick=()=>showSub("staff");
