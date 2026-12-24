@@ -161,128 +161,125 @@ button.primary:active{transform:translateY(1px);box-shadow:0 3px 10px rgba(15,12
 .fee{border-radius:12px;font-size:13.5px}
 .forgot{font-weight:700}
 .banner{border-radius:12px;font-size:13.5px}
-/* ===== خدمتك — الهوية الجديدة ===== */
+/* ===== خدمتك — الاتجاه الثالث: برتقالي دافي ===== */
 :root{
-  --ink:#0c1f16;--ink2:#2f443a;--muted:#6a7f76;
-  --brand:#0a6b46;--brand2:#12925f;--brandTint:#e6f4ec;--brandDeep:#074c32;
-  --accent:#e09a2d;--accentTint:#fdf4e3;
-  --bg:#f3f7f4;--surface:#fff;--line:#dde7e0;
-  --rL:20px;--rM:14px;--rS:10px;
-  --sh1:0 1px 2px rgba(12,31,22,.05);
-  --sh2:0 12px 28px rgba(12,31,22,.10);
+  --brand:#F26A1B;--brand2:#FF8A3D;--brandDeep:#C9500C;
+  --brandTint:#FFF1E7;--brandSoft:#FFE1CB;
+  --ink:#1C2126;--ink2:#414B54;--muted:#7A8790;
+  --bg:#FFFFFF;--surface:#fff;--line:#EDF1F4;
+  --lav:#F2EDFF;--mint:#E8F8EF;--blue:#E7F1FE;--peach:#FEEFE3;--sand:#FFF7E6;
+  --rL:22px;--rM:15px;--rS:11px;
+  --sh1:0 6px 20px rgba(28,33,38,.06);
+  --sh2:0 16px 40px rgba(28,33,38,.14);
 }
 html{font-size:16px}
-body{background:
-  radial-gradient(900px 320px at 50% -120px,#e4f2ea 0,transparent 70%),
-  var(--bg);
-  color:var(--ink);font-size:15px;line-height:1.55}
-header{background:linear-gradient(150deg,var(--brand2) 0,var(--brand) 55%,var(--brandDeep) 100%);
-  padding:12px 16px;min-height:62px;box-shadow:0 8px 26px rgba(7,76,50,.26);gap:10px}
-header h1{font-size:19px;font-weight:800;letter-spacing:.2px}
-.brandMark{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;
-  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);font-weight:800;font-size:16px;flex:0 0 auto}
-#who{gap:10px}
-#whoName{font-size:13.5px;font-weight:700;max-width:38vw;background:rgba(255,255,255,.15);
-  padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18)}
-#who #drawerBtn{width:42px;height:42px;min-width:42px;font-size:20px;border-radius:13px;
-  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3)}
-#who #drawerBtn:active{background:rgba(255,255,255,.3)}
-/* شريط تنقل سفلي على الموبايل */
-nav{position:fixed;left:0;right:0;bottom:0;top:auto;display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
-  background:rgba(255,255,255,.97);border-top:1px solid var(--line);border-bottom:0;
-  box-shadow:0 -8px 24px rgba(12,31,22,.09);z-index:30;overflow-x:auto;scrollbar-width:none}
+body{background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6}
+header{display:block;position:static;background:linear-gradient(160deg,#FFA24A 0,#FF8A3D 35%,#F2600F 100%);
+  color:#fff;padding:14px 18px 24px;border-radius:0 0 30px 30px;box-shadow:0 12px 32px rgba(242,96,15,.22)}
+.heroTop{display:flex;align-items:center;gap:10px}
+.brandMark{width:38px;height:38px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);font-weight:800;font-size:17px;flex:0 0 auto}
+header h1{font-size:20px;font-weight:800;margin:0;letter-spacing:.2px}
+.heroText{margin-top:14px}
+.heroTitle{font-size:25px;font-weight:800;letter-spacing:.2px;line-height:1.25}
+.heroSub{font-size:13.5px;opacity:.92;margin-top:4px}
+#who{margin-inline-start:auto;display:none;align-items:center;gap:8px}
+#whoName{font-size:12.5px;font-weight:700;max-width:34vw;background:rgba(255,255,255,.22);
+  padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.28)}
+#who #drawerBtn{width:40px;height:40px;min-width:40px;font-size:19px;border-radius:13px;background:#fff;color:#F2600F;border:0;font-weight:800}
+/* شريط سفلي */
+nav{position:fixed;left:0;right:0;bottom:0;top:auto;display:flex;gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  background:rgba(255,255,255,.98);border:0;box-shadow:0 -10px 30px rgba(28,33,38,.10);z-index:30;overflow-x:auto;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
-nav button{flex:1;min-width:84px;padding:11px 8px;border-radius:14px;border:0;background:transparent;
-  color:var(--ink2);font-size:13px;font-weight:700;transition:background .15s,color .15s,transform .1s}
-nav button:active{transform:scale(.97)}
-nav button.on{background:var(--brandTint);color:var(--brand);box-shadow:inset 0 0 0 1.5px rgba(10,107,70,.22)}
+nav button{flex:1;min-width:82px;padding:10px 8px;border-radius:16px;border:0;background:transparent;
+  color:#8B98A1;font-size:12.5px;font-weight:800;transition:background .15s,color .15s,transform .1s}
+nav button:active{transform:scale(.96)}
+nav button.on{background:var(--brandTint);color:var(--brand)}
 main{max-width:640px;padding:16px 14px calc(104px + env(safe-area-inset-bottom));margin:0 auto}
 @media(min-width:761px){
-  nav{position:sticky;top:62px;left:auto;right:auto;bottom:auto;border-top:0;border-bottom:1px solid var(--line);
-    box-shadow:0 4px 16px rgba(12,31,22,.05);padding:10px 14px;background:#fff}
+  header{border-radius:0 0 30px 30px}
+  nav{position:sticky;top:0;left:auto;right:auto;bottom:auto;padding:10px 14px;box-shadow:0 6px 20px rgba(28,33,38,.07)}
   main{padding-bottom:48px}
 }
 /* كروت */
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--rL);padding:18px;
-  margin-bottom:14px;box-shadow:var(--sh1)}
-.card>div[style*="font-weight:700"]{font-size:15.5px;letter-spacing:.1px;color:var(--ink)}
+.card{background:var(--surface);border:0;border-radius:var(--rL);padding:18px;margin-bottom:14px;box-shadow:var(--sh1)}
+.card>div[style*="font-weight:700"]{font-size:15.5px;color:var(--ink)}
 .card>div[style*="font-weight:800"]{font-size:16px}
-label{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.2px;margin:14px 0 6px}
-input,select,textarea{min-height:48px;padding:13px 14px;border-radius:var(--rM);border:1px solid var(--line);
-  background:#fbfdfb;font-size:15px;color:var(--ink);transition:border-color .15s,box-shadow .15s,background .15s}
-input::placeholder,textarea::placeholder{color:#9aaba3}
+label{font-size:12.5px;font-weight:700;color:var(--muted);margin:14px 0 7px;letter-spacing:.2px}
+input,select,textarea{min-height:50px;padding:14px;border-radius:var(--rM);border:1.5px solid transparent;
+  background:#F5F8FA;font-size:15px;color:var(--ink);transition:border-color .15s,box-shadow .15s,background .15s}
+input::placeholder,textarea::placeholder{color:#A7B3BC}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--brand2);background:#fff;
-  box-shadow:0 0 0 4px rgba(18,146,95,.13)}
-textarea{min-height:84px;line-height:1.5}
+  box-shadow:0 0 0 4px rgba(242,106,27,.12)}
+textarea{min-height:86px}
 /* أزرار */
 button{font-family:inherit;cursor:pointer}
-button.primary{width:100%;padding:15px 18px;border:0;border-radius:16px;font-size:16px;font-weight:800;letter-spacing:.2px;
+button.primary{width:100%;padding:16px 18px;border:0;border-radius:17px;font-size:16.5px;font-weight:800;letter-spacing:.2px;
   color:#fff;margin-top:16px;background:linear-gradient(180deg,var(--brand2),var(--brand));
-  box-shadow:0 2px 0 var(--brandDeep),0 10px 20px rgba(10,107,70,.22);transition:transform .08s,box-shadow .15s,background .15s}
-button.primary:active{transform:translateY(2px);box-shadow:0 0 0 var(--brandDeep),0 4px 10px rgba(10,107,70,.2)}
-button.primary:disabled{background:#c6d5cd;box-shadow:none;color:#f3f8f5;cursor:not-allowed;transform:none}
+  box-shadow:0 2px 0 var(--brandDeep),0 14px 26px rgba(242,106,27,.26);transition:transform .08s,box-shadow .15s}
+button.primary:active{transform:translateY(2px);box-shadow:0 0 0 var(--brandDeep),0 6px 12px rgba(242,106,27,.22)}
+button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:not-allowed;transform:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.row button{padding:10px 14px;border-radius:13px;border:0;background:var(--brandTint);color:var(--brand);
-  font-size:13px;font-weight:700;box-shadow:inset 0 0 0 1.5px rgba(10,107,70,.14);transition:transform .08s,background .15s}
-.row button:active{background:#d3e9dd;transform:translateY(1px)}
+.row button{padding:11px 15px;border-radius:14px;border:0;background:var(--brandTint);color:var(--brandDeep);
+  font-size:13px;font-weight:800;transition:transform .08s,background .15s}
+.row button:active{background:var(--brandSoft);transform:translateY(1px)}
 .row button.primary{background:linear-gradient(180deg,var(--brand2),var(--brand));color:#fff;box-shadow:0 2px 0 var(--brandDeep)}
 .inline{gap:10px;align-items:center}
-.inline button.primary{width:auto;margin-top:0;padding:13px 18px;font-size:14.5px;border-radius:14px}
-/* حالات وشارات */
-.badge{padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:800;letter-spacing:.2px}
-.msg{border-radius:var(--rM);padding:12px 14px;font-size:13.5px;margin-top:14px;border:1px solid transparent}
-.msg.ok{background:var(--brandTint);color:#0a5c3c;border-color:#c6e5d5}
-.msg.err{background:#fdeceb;color:#a1201f;border-color:#f6d2d0}
-.hint{font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:7px}
-.fee{background:var(--accentTint);border:1px solid #f2ddb4;color:#7a5410;border-radius:var(--rM);
-  padding:12px 14px;font-size:13.5px;font-weight:700;margin-top:14px}
-.area-chip{border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:12.5px;background:#fff;font-weight:600}
+.inline button.primary{width:auto;margin-top:0;padding:13px 18px;font-size:14.5px;border-radius:15px}
+/* حالات */
+.badge{padding:5px 12px;border-radius:999px;font-size:11.5px;font-weight:800}
+.msg{border-radius:var(--rM);padding:13px 15px;font-size:13.5px;margin-top:14px;border:1.5px solid transparent}
+.msg.ok{background:var(--mint);color:#0E7A4A;border-color:#C6EBD8}
+.msg.err{background:#FDECEC;color:#B3261E;border-color:#F7D2CF}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.65;margin-top:7px}
+.fee{background:var(--peach);border:0;color:#B4540F;border-radius:var(--rM);padding:13px 15px;
+  font-size:14px;font-weight:800;margin-top:14px}
+.area-chip{border:0;border-radius:16px;padding:10px 14px;font-size:12.5px;background:#F5F8FA;font-weight:800;color:var(--ink2)}
 .area-chip b{color:var(--brand)}
-/* كروت الطلبات والأشخاص */
-.order{border:1px solid var(--line);border-radius:var(--rL);padding:16px;background:#fff;margin-bottom:12px;
-  box-shadow:var(--sh1);position:relative;overflow:hidden}
-.order::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:var(--brandTint)}
-.order h3{font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+/* طلبات وأشخاص */
+.order{border:0;border-radius:var(--rL);padding:17px;background:#fff;margin-bottom:13px;box-shadow:var(--sh1);position:relative;overflow:hidden}
+.order::before{content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:5px;background:var(--brandSoft)}
+.order h3{font-size:16.5px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
 .order p{margin:4px 0;font-size:13.5px;color:var(--ink2)}
-.person{border:1px solid var(--line);border-radius:var(--rL);padding:16px;margin-bottom:12px;background:#fff;box-shadow:var(--sh1)}
-.person h3{margin:0 0 6px;font-size:16px;font-weight:800}
+.person{border:0;border-radius:var(--rL);padding:17px;margin-bottom:13px;background:#fff;box-shadow:var(--sh1)}
+.person h3{margin:0 0 6px;font-size:16.5px;font-weight:800}
 .person p{margin:3px 0;font-size:13px;color:var(--ink2)}
-.stat{display:flex;justify-content:space-between;gap:12px;padding:11px 0;font-size:13.5px;
-  border-bottom:1px solid #eef3f0;color:var(--ink2)}
+.stat{display:flex;justify-content:space-between;gap:12px;padding:12px 0;font-size:13.5px;
+  border-bottom:1px solid #F2F5F7;color:var(--ink2)}
 .stat:last-child{border-bottom:0}
-.stat b{font-weight:800;color:var(--ink)}
-.adminnote{border-radius:var(--rM);font-size:13.5px;padding:12px 14px;line-height:1.6;border-width:1px;border-style:solid}
-/* تبويبات داخلية */
-.segs{display:flex;gap:6px;background:#eef4f0;border-radius:16px;padding:5px;margin-bottom:8px}
-.segs button{flex:1;padding:11px;border:0;border-radius:12px;background:transparent;color:var(--ink2);
-  font-size:13.5px;font-weight:700}
-.segs button.on{background:#fff;color:var(--brand);box-shadow:0 2px 10px rgba(12,31,22,.10)}
+.stat b{font-weight:800;color:var(--brand)}
+.adminnote{border-radius:var(--rM);font-size:13.5px;padding:13px 15px;line-height:1.65;border-width:0}
+/* تبويبات */
+.segs{display:flex;gap:6px;background:#F5F8FA;border-radius:17px;padding:5px;margin-bottom:8px}
+.segs button{flex:1;padding:12px;border:0;border-radius:13px;background:transparent;color:#8B98A1;font-size:13.5px;font-weight:800}
+.segs button.on{background:#fff;color:var(--brand);box-shadow:0 4px 14px rgba(28,33,38,.09)}
 /* فاتورة */
-.invHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:12px;
-  border-bottom:1px solid var(--line)}
+.invHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #F2F5F7}
 .invHead b{font-size:17px;font-weight:800}
-.invHead button{border:0;background:#f1f5f2;border-radius:11px;width:34px;height:34px;font-size:17px;color:var(--ink2)}
-.invRow{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:10px 0;border-bottom:1px dashed #e8eeea}
+.invHead button{border:0;background:#F5F8FA;border-radius:12px;width:36px;height:36px;font-size:17px;color:var(--ink2)}
+.invRow{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:11px 0;border-bottom:1px solid #F5F8FA}
 .invRow span{color:var(--muted)}
 .invRow b{font-weight:800;text-align:left;max-width:62%;color:var(--ink)}
-.invTotal{margin-top:14px;background:var(--brandTint);border:1px solid #c9e6d7;border-radius:16px;
-  padding:14px 16px;font-size:16px;font-weight:800;color:var(--brand);display:flex;justify-content:space-between}
+.invTotal{margin-top:14px;background:var(--brandTint);border:0;border-radius:17px;padding:15px 17px;
+  font-size:17px;font-weight:800;color:var(--brand);display:flex;justify-content:space-between}
 /* مودال ودرج */
 .modal{padding:16px;align-items:flex-start}
-.modalCard{border-radius:24px;padding:20px;box-shadow:var(--sh2);max-width:560px}
-.drawer{width:322px;border-start-start-radius:22px;border-end-start-radius:22px;box-shadow:-14px 0 40px rgba(12,31,22,.2)}
-.drawerHead{padding:18px 16px;border-bottom:1px solid var(--line);background:#fff;display:flex;
-  justify-content:space-between;align-items:center}
+.modalCard{border-radius:26px;padding:20px;box-shadow:var(--sh2);max-width:560px}
+.drawer{width:326px;border-start-start-radius:24px;border-end-start-radius:24px;box-shadow:-14px 0 40px rgba(28,33,38,.18)}
+.drawerHead{padding:18px 16px;background:#fff;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #F2F5F7}
 .drawerHead span{font-size:16.5px;font-weight:800;color:var(--ink)}
-.drawerHead button{border:0;background:#f1f5f2;border-radius:11px;width:36px;height:36px;font-size:18px;color:var(--ink2)}
+.drawerHead button{border:0;background:#F5F8FA;border-radius:12px;width:36px;height:36px;font-size:18px;color:var(--ink2)}
 .drawerBody{padding:14px}
-.forgot{display:block;text-align:center;margin-top:16px;font-size:13.5px;color:var(--brand);font-weight:700;text-decoration:none}
-.banner{border-radius:var(--rM);padding:12px 14px;font-size:13.5px;font-weight:600;margin-bottom:12px;
-  background:#fdeceb;color:#a1201f;border:1px solid #f6d2d0}
+.forgot{display:block;text-align:center;margin-top:16px;font-size:13.5px;color:var(--brand);font-weight:800;text-decoration:none}
+.banner{border-radius:var(--rM);padding:13px 15px;font-size:13.5px;font-weight:700;margin-bottom:12px;
+  background:#FDECEC;color:#B3261E;border:0}
 </style>
 </head>
 <body>
-<header><span class="brandMark" aria-hidden="true">خ</span><h1>خدمتك</h1><div id="who"><span id="whoName"></span><button id="drawerBtn" onclick="openDrawer()" aria-label="القائمة">☰</button><button id="logoutBtn" style="display:none">خروج</button></div></header>
+<header>
+  <div class="heroTop"><span class="brandMark" aria-hidden="true">خ</span><h1>خدمتك</h1><div id="who"><span id="whoName"></span><button id="drawerBtn" onclick="openDrawer()" aria-label="القائمة">☰</button><button id="logoutBtn" style="display:none">خروج</button></div></div>
+  <div class="heroText"><div class="heroTitle">عايز إيه النهاردة؟</div><div class="heroSub">خدماتك وطلباتك لحد باب البيت</div></div>
+</header>
 <div class="drawerMask" id="drawerMask" onclick="closeDrawer()"></div>
 <div class="drawer" id="drawer">
   <div class="drawerHead"><span>خدماتك</span><button type="button" onclick="closeDrawer()">×</button></div>
