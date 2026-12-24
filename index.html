@@ -384,6 +384,7 @@ async function afterAuth(j,fallbackName,fallbackPhone){
   const um=(j.user&&j.user.user_metadata)||{};
   saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),user:{name:um.name||fallbackName||"",phone:um.phone||fallbackPhone||""}});
   await refreshMe();
+  LASTROLE="";
   const u=sessUser();
   if(u.name&&$("name"))$("name").value=u.name;
   if(u.phone&&$("phone"))$("phone").value=u.phone;
@@ -455,6 +456,7 @@ function clearOrderForm(){
 $("logoutBtn").onclick=async()=>{
   const tok=SESS&&SESS.access_token;
   saveSess(null);PROFILE=null;clearProf();
+  LASTROLE="";
   clearOrderForm();
   applyRole();
   try{if(tok)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{"apikey":KEY,"Authorization":"Bearer "+tok}});}catch(e){}
