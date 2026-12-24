@@ -84,7 +84,7 @@ button.primary:disabled{opacity:.5}
     <label>الباسورد</label><input id="aPass" type="password" placeholder="6 حروف أو أرقام على الأقل">
     <button class="primary" id="authBtn">دخول</button>
     <div class="msg" id="authMsg"></div>
-    <a class="forgot" id="forgotLink" style="display:none" target="_blank" rel="noopener">نسيت الباسورد؟ كلّم الدعم على واتساب</a>
+    <a class="forgot" id="forgotLink" style="display:none">نسيت الباسورد؟ كلّم الدعم على واتساب</a>
   </div>
   <div id="orderCard" style="display:none">
     <div class="card">
@@ -282,10 +282,16 @@ async function ensureToken(){
   if(!SESS||!SESS.access_token)return null;
   const now=Math.floor(Date.now()/1000);
   if(SESS.expires_at&&SESS.expires_at-now>60)return SESS.access_token;
-  if(!SESS.refresh_token){saveSess(null);return null;}
+  if(!SESS.refresh_token)return SESS.access_token;
   try{
     const r=await fetch(SB+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{"apikey":KEY,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:SESS.refresh_token})});
-    if(!r.ok){saveSess(null);return null;}
+    if(r.status===400||r.status===401){
+      const j=await r.json().catch(function(){return {};});
+      const c=String((j&&(j.error_code||j.error||j.msg||j.error_description))||"").toLowerCase();
+      if(c.indexOf("invalid_grant")>-1||c.indexOf("refresh_token")>-1||c.indexOf("invalid refresh")>-1){saveSess(null);clearProf();return null;}
+      return SESS.access_token;
+    }
+    if(!r.ok)return SESS.access_token;
     const j=await r.json();
     saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),user:{name:(j.user&&j.user.user_metadata&&j.user.user_metadata.name)||sessUser().name||"",phone:(j.user&&j.user.user_metadata&&j.user.user_metadata.phone)||sessUser().phone||""}});
     return j.access_token;
@@ -428,7 +434,7 @@ function supportLink(){
   if(!SUPPORT_WHATSAPP)return "";
   const ph=digitsOnly((PROFILE&&PROFILE.phone)||sessUser().phone||"");
   const msg="السلام عليكم، حسابي في خدمتك محظور ومحتاج أعرف السبب. رقم الموبايل: "+ph;
-  return `<div class="row" style="margin-top:10px"><a href="https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="padding:8px 12px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">كلّم الدعم على واتساب</a></div>`;
+  return `<div class="row" style="margin-top:10px"><a href="https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(msg)}" style="padding:8px 12px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">كلّم الدعم على واتساب</a></div>`;
 }
 function suspText(){
   const p=PROFILE||{};
@@ -706,7 +712,7 @@ async function renderMine(){
           <div style="font-weight:700;margin-bottom:4px">المندوب: ${esc(dname||"—")}</div>
           ${dphone?`<div>${esc(dphone)}</div>`:""}
           ${dph?`<div class="row" style="margin-top:6px">
-            <a href="https://wa.me/${dph}?text=${encodeURIComponent("السلام عليكم، أنا صاحب طلب "+(o.code||"")+" في خدمتك")}" target="_blank" rel="noopener" style="${linkStyle}">واتساب المندوب</a>
+            <a href="https://wa.me/${dph}?text=${encodeURIComponent("السلام عليكم، أنا صاحب طلب "+(o.code||"")+" في خدمتك")}" style="${linkStyle}">واتساب المندوب</a>
             <button type="button" onclick="copyNum('${esc(String(dphone||""))}','المندوب')" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">نسخ رقم المندوب</button>
           </div>`:`<div style="margin-top:4px">رقم المندوب غير متاح، كلّم الدعم على واتساب.</div>`}
         </div>`;
@@ -754,7 +760,7 @@ function empCard(o){
       if(!ph)return "";
       const txt=encodeURIComponent("السلام عليكم، أنا مندوب خدمتك بخصوص طلبك "+(o.code||""));
       return `<div class="row">
-        <a href="https://wa.me/${ph}?text=${txt}" target="_blank" rel="noopener" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">واتساب العميل</a>
+        <a href="https://wa.me/${ph}?text=${txt}" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">واتساب العميل</a>
         <button type="button" onclick="copyNum('${esc(String(o.phone||""))}','العميل')" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f">نسخ رقم العميل</button>
       </div>`;
     })()}
@@ -1004,7 +1010,7 @@ async function resetPw(id,phone,name){
         <input id="tmp-${id}" readonly value="${esc(j.password)}">
         <div class="row">
           <button onclick="copyTmp('${id}')">انسخ</button>
-          <a href="https://wa.me/${waNum(phone)}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">ابعته واتساب</a>
+          <a href="https://wa.me/${waNum(phone)}?text=${encodeURIComponent(msg)}" style="padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;color:#0f7b4f;text-decoration:none">ابعته واتساب</a>
         </div>`;
     }
   }catch(e){toast("مش قادر أعمل باسورد مؤقت.");}
@@ -1298,8 +1304,7 @@ $("subSetBtn").onclick=()=>showSub("settings");
   loadServices();
   if(SESS&&SESS.access_token){
     const tok=await ensureToken();
-    if(tok){await refreshMe();}
-    else{saveSess(null);}
+    if(tok)await refreshMe();
   }
   applyRole();
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")recheckRole();});
