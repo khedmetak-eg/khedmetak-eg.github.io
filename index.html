@@ -2,9 +2,6 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<!-- This site is hosted on Netlify. Anyone can build and deploy a site
-     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=7ac15a04-9208-4066-a821-46f99ea2de19
-     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>خدمتك</title>
 <meta name="theme-color" content="#0f7b4f">
@@ -531,12 +528,12 @@ function empCard(o){
     <p>${o.shop_type==="specific"?"محل: "+esc(o.shop_name||""):"أي محل"} — توصيل ${esc(o.delivery_fee)} ج.م</p>
     <p>${esc(o.details||"")}</p>
     ${o.notes?`<p class="hint">${esc(o.notes)}</p>`:""}
-    <div class="row">
+    ${(o.status==="delivered"||o.status==="rejected")?"":`<div class="row">
       <button onclick="empSet(${o.id},'accepted')">قبول</button>
       <button onclick="empSet(${o.id},'delivering')">جاري التوصيل</button>
       <button onclick="empSet(${o.id},'held')">تعليق</button>
     </div>
-    ${cash}
+    ${cash}`}
   </div>`;
 }
 async function empSet(id,status){
@@ -643,6 +640,7 @@ function personCard(p,kind){
     </div>
     <div class="row">
       <button onclick="setActive('${p.id}',${p.active===false?"true":"false"})">${p.active===false?"تشغيل الحساب":"إيقاف الحساب"}</button>
+      <button onclick="quickRole('${p.id}','customer')">تخفيض لعميل</button>
       <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
     </div>
     <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
@@ -665,11 +663,21 @@ async function renderCustomers(){
     box.innerHTML=cs.length?cs.map(p=>`<div class="card person">
       <h3>${esc(p.name||"")}</h3>
       <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}</p>
-      <p>انضم ${esc(fmtDate(p.created_at))} — أوردرات مسلّمة ${esc(p.deliveries||0)}</p>
-      <div class="row"><button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button></div>
+      <p>انضم ${esc(fmtDate(p.created_at))}</p>
+      <div class="row">
+        <button onclick="quickRole('${p.id}','employee')">تعيين مندوب</button>
+        <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
+        <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
+      </div>
       <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
     </div>`).join(""):'<p class="hint">مفيش عملاء لسه.</p>';
   }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب العملاء.</div>';}
+}
+async function quickRole(id,role){
+  try{await srpc("staff_set_role",{p_user:id,p_role:role});toast("اتحدّث الدور.");}
+  catch(e){toast("مش قادر أغير الدور — المالك بس اللي بيغيّر الأدوار.");return;}
+  if($("subCust").style.display!=="none")renderCustomers();
+  if($("subStaff").style.display!=="none")renderPeople();
 }
 async function setRole(id){
   const sel=$("role-"+id);const role=sel?sel.value:"";
