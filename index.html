@@ -985,11 +985,14 @@ function banReasonPick(id){
 }
 function banBlock(p){
   const st=banState(p);
+  const nb=(typeof BANNOTES!=="undefined"&&BANNOTES[p.id])?BANNOTES[p.id]:null;
+  const obr=(nb&&nb.order_ban_reason)||"";
+  const abr=(nb&&nb.ban_reason)||"";
   const opts=BAN_PRESETS.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join("");
   return `<div class="banbox">
     <div class="banstate">${st?esc(st):"الحساب شغال عادي"}</div>
-    ${p.order_ban_reason?`<div class="hint" style="color:#a12020">سبب الحظر من الطلبات: ${esc(p.order_ban_reason)}</div>`:""}
-    ${p.ban_reason?`<div class="hint" style="color:#a12020">سبب إيقاف الحساب: ${esc(p.ban_reason)}</div>`:""}
+    ${obr?`<div class="hint" style="color:#a12020">سبب الحظر من الطلبات: ${esc(obr)}${nb.order_ban_by_name?(" — "+esc(nb.order_ban_by_name)):""}</div>`:""}
+    ${abr?`<div class="hint" style="color:#a12020">سبب إيقاف الحساب: ${esc(abr)}${nb.ban_by_name?(" — "+esc(nb.ban_by_name)):""}</div>`:""}
     <label style="margin-top:10px">سبب الحظر</label>
     <select id="banreason-${p.id}" onchange="banReasonPick('${p.id}')">
       <option value="">اختار سبب</option>${opts}
@@ -1028,6 +1031,14 @@ async function loadPenalties(id){
   }catch(e){box.innerHTML='<div class="hint">سجل الجزاءات غير متاح.</div>';}
 }
 function loadAllPenalties(){
+  if(typeof loadBanNotes==="function"){
+    loadBanNotes().then(function(){
+      try{
+        const cards=document.querySelectorAll(".person[data-acc],.person");
+        document.querySelectorAll(".banstate").forEach(function(){});
+      }catch(e){}
+    });
+  }
   document.querySelectorAll("[data-pen]").forEach(function(el){loadPenalties(el.getAttribute("data-pen"));});
 }
 async function warnUser(id){
@@ -2725,7 +2736,6 @@ function personCard(p,kind){
   </div>`;
 }
 async function renderPeople(){
-  setTimeout(function(){try{loadAllPenalties();}catch(e){}},400);
   try{
     const emp=await srpc("staff_list",{p_role:"employee"})||[];
     const adm=await srpc("staff_list",{p_role:"admin"})||[];
@@ -2737,6 +2747,7 @@ async function renderPeople(){
     const selfOwner=isOwner?ownerSelfCard():"";
     $("adminsList").innerHTML=selfOwner+(admV.length?admV.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>');
     renderOwners();
+    try{loadAllPenalties();}catch(e){}
   }catch(e){toast("مش قادر أجيب القايمة.");}
 }
 let CUSTOMERS=[];
@@ -2890,7 +2901,6 @@ async function changePublicId(id,name){
   }
 }
 async function renderCustomers(){
-  setTimeout(function(){try{loadAllPenalties();}catch(e){}},400);
   const box=$("customersList");
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
@@ -2920,6 +2930,7 @@ async function renderCustomers(){
       ${banBlock(p)}
       <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
     </div>`).join(""):'<p class="hint">مفيش عملاء لسه.</p>';
+    try{loadAllPenalties();}catch(e){}
   }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب العملاء.</div>';}
 }
 async function renderLog(quiet){
