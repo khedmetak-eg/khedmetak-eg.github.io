@@ -1639,7 +1639,24 @@ function driverProfileHtml(p){
     accountEventsHtml(p.account_events)+
     '</div>';
 }
+function isOwnerProfile(p){return !!(p&&p.role==="owner");}
+function ownerSelfCard(){
+  const p=PROFILE||{},u=sessUser();
+  const name=p.name||u.name||"",phone=p.phone||u.phone||"";
+  return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
+    '<h3>'+esc(name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">حسابك الأساسي</span></h3>'+
+    '<p>'+esc(phone||"")+'</p>'+
+    '<div class="hint" style="margin-top:6px">ده حسابك الأساسي — مفيش عليه أي إجراءات، ومش بيظهر لأي أدمن تاني.</div>'+
+  '</div>';
+}
 function personCard(p,kind){
+  if(isOwnerProfile(p)){
+    return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
+      '<h3>'+esc(p.name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">حسابك الأساسي</span></h3>'+
+      '<p>'+esc(p.phone||"")+'</p>'+
+      '<div class="hint" style="margin-top:6px">مفيش أي إجراءات على الحساب ده.</div>'+
+    '</div>';
+  }
   const roleSel=`<select id="role-${p.id}">
       <option value="employee"${p.role==="employee"?" selected":""}>مندوب</option>
       <option value="admin"${p.role==="admin"?" selected":""}>أدمن</option>
@@ -1672,7 +1689,8 @@ async function renderPeople(){
     const adm=await srpc("staff_list",{p_role:"admin"})||[];
     EMPLOYEES=emp;
     $("employeesList").innerHTML=emp.length?emp.map(p=>personCard(p,"employee")).join(""):'<p class="hint">مفيش مندوبين لسه. المندوب بيسجل حساب عادي الأول وبعدين ترقّيه من هنا.</p>';
-    $("adminsList").innerHTML=adm.length?adm.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>';
+    const selfOwner=curRole()==="owner"?ownerSelfCard():"";
+    $("adminsList").innerHTML=selfOwner+(adm.length?adm.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>');
   }catch(e){toast("مش قادر أجيب القايمة.");}
 }
 let CUSTOMERS=[];
