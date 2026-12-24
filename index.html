@@ -362,6 +362,9 @@ async function afterAuth(j,fallbackName,fallbackPhone){
   const um=(j.user&&j.user.user_metadata)||{};
   saveSess({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Math.floor(Date.now()/1000)+(j.expires_in||3600),user:{name:um.name||fallbackName||"",phone:um.phone||fallbackPhone||""}});
   await refreshMe();
+  const u=sessUser();
+  if(u.name&&$("name"))$("name").value=u.name;
+  if(u.phone&&$("phone"))$("phone").value=u.phone;
   applyRole();
 }
 async function refreshMe(){
@@ -417,9 +420,20 @@ $("authBtn").onclick=async()=>{
   }catch(e){m.className="msg err";m.textContent="مش قادر أوصل للسيرفر، جرب تاني.";}
   $("authBtn").disabled=false;
 };
+function clearOrderForm(){
+  ["name","phone","landline","address","details","notes","shopName"].forEach(function(i){if($(i))$(i).value="";});
+  if($("area"))$("area").value="";
+  if($("service"))$("service").value="";
+  if($("feeBox"))$("feeBox").style.display="none";
+  if($("submitBtn"))$("submitBtn").textContent="أكد الطلب";
+  if($("shopType"))$("shopType").value="any";
+  if($("shopWrap"))$("shopWrap").style.display="none";
+  try{localStorage.removeItem("kh_last");}catch(e){}
+}
 $("logoutBtn").onclick=async()=>{
   const tok=SESS&&SESS.access_token;
   saveSess(null);PROFILE=null;clearProf();
+  clearOrderForm();
   applyRole();
   try{if(tok)await fetch(SB+"/auth/v1/logout",{method:"POST",headers:{"apikey":KEY,"Authorization":"Bearer "+tok}});}catch(e){}
 };
@@ -821,7 +835,7 @@ function vibrate(){try{if(navigator.vibrate)navigator.vibrate([220,110,220]);}ca
 function showDriverBanner(n){
   const b=$("driverBanner");if(!b)return;
   b.style.display="block";
-  b.textContent="وصل طلب جديد"+(n>1?" ("+n+" طلبات)":"")+" — افتح الطلبات.";
+  b.textContent="وصل طلب جديد"+(n>1?" ("+n+" طلبات)":"")+" — تحت في القايمة.";
   clearTimeout(b._t);b._t=setTimeout(function(){b.style.display="none";},9000);
 }
 async function renderDriverOrders(quiet){
