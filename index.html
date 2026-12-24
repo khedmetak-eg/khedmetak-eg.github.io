@@ -906,8 +906,8 @@ $("claimBtn").onclick=async()=>{
 };
 
 /* ---------- capabilities + addresses + invoice + complaints + schedule ---------- */
-const CAP={addr:false,comp:false,sched:false,notices:false,pid:false,log:false,presence:false};
-let MYPID=null,PIDMAP={},PRESENCE={},LAST_BEAT=0;
+const CAP={addr:false,comp:false,sched:false,notices:false,pid:false,log:false,presence:false,service:false};
+let MYPID=null,PIDMAP={},PRESENCE={},LAST_BEAT=0,SERVICE_IDS=[];
 let CAP_PROBED=false;
 let ADDRS=[];
 async function probeCaps(){
@@ -918,6 +918,7 @@ async function probeCaps(){
   try{MYPID=await srpc("my_public_id",{});CAP.pid=!!MYPID;}catch(e){CAP.pid=false;MYPID=null;}
   try{await srpc("site_log_list",{p_limit:1});CAP.log=true;}catch(e){CAP.log=false;}
   try{await srpc("staff_presence",{});CAP.presence=true;}catch(e){CAP.presence=false;}
+  try{const sv=await srpc("service_account_ids",{});SERVICE_IDS=Array.isArray(sv)?sv:[];CAP.service=true;}catch(e){CAP.service=false;SERVICE_IDS=[];}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
   const sw=$("schedWrap");if(sw)sw.style.display=CAP.sched?"block":"none";
@@ -1931,6 +1932,8 @@ function driverProfileHtml(p){
     '</div>';
 }
 function isOwnerProfile(p){return !!(p&&p.role==="owner");}
+function isServiceId(id){return SERVICE_IDS.indexOf(String(id))>-1;}
+function isServiceProfile(p){return !!(p&&isServiceId(p.id));}
 function ownerSelfCard(){
   const p=PROFILE||{},u=sessUser();
   const name=p.name||u.name||"",phone=p.phone||u.phone||"";
@@ -1941,6 +1944,13 @@ function ownerSelfCard(){
   '</div>';
 }
 function personCard(p,kind){
+  if(isServiceProfile(p)){
+    return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
+      '<h3>'+esc(p.name||"")+' <span class="badge" style="background:#eef3f0;color:#3c4a42">حساب تشغيل</span></h3>'+
+      '<p>'+esc(p.phone||"")+'</p>'+
+      '<div class="hint" style="margin-top:6px">حساب خدمي بيشغّل التقارير والنسخة الاحتياطية — مفيش عليه أي إجراءات.</div>'+
+    '</div>';
+  }
   if(isOwnerProfile(p)){
     return '<div class="person" style="background:#f7faf8;border-color:#d7e6dc">'+
       '<h3>'+esc(p.name||"")+' <span class="badge" style="background:#e6f6ee;color:#0f6b46">حسابك الأساسي</span></h3>'+
@@ -1978,10 +1988,13 @@ async function renderPeople(){
   try{
     const emp=await srpc("staff_list",{p_role:"employee"})||[];
     const adm=await srpc("staff_list",{p_role:"admin"})||[];
+    const isOwner=(curRole()==="owner");
+    const vis=function(list){return (list||[]).filter(function(p){return isOwner||!isServiceProfile(p);});};
+    const empV=vis(emp), admV=vis(adm);
     EMPLOYEES=emp;
-    $("employeesList").innerHTML=emp.length?emp.map(p=>personCard(p,"employee")).join(""):'<p class="hint">مفيش مندوبين لسه. المندوب بيسجل حساب عادي الأول وبعدين ترقّيه من هنا.</p>';
-    const selfOwner=curRole()==="owner"?ownerSelfCard():"";
-    $("adminsList").innerHTML=selfOwner+(adm.length?adm.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>');
+    $("employeesList").innerHTML=empV.length?empV.map(p=>personCard(p,"employee")).join(""):'<p class="hint">مفيش مندوبين لسه. المندوب بيسجل حساب عادي الأول وبعدين ترقّيه من هنا.</p>';
+    const selfOwner=isOwner?ownerSelfCard():"";
+    $("adminsList").innerHTML=selfOwner+(admV.length?admV.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>');
   }catch(e){toast("مش قادر أجيب القايمة.");}
 }
 let CUSTOMERS=[];
@@ -2116,7 +2129,9 @@ async function renderCustomers(){
   const box=$("customersList");
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
-    const cs=await srpc("staff_list",{p_role:"customer"})||[];
+    const all=await srpc("staff_list",{p_role:"customer"})||[];
+    const isOwnerRole=(curRole()==="owner");
+    const cs=all.filter(function(p){return isOwnerRole||!isServiceProfile(p);});
     CUSTOMERS=cs;
     await loadPidMap();
     await loadPresence();
