@@ -822,6 +822,7 @@ function personCard(p,kind){
       <button onclick="setActive('${p.id}',${p.active===false?"true":"false"})">${p.active===false?"تشغيل الحساب":"إيقاف الحساب"}</button>
       <button onclick="quickRole('${p.id}','customer')">تخفيض لعميل</button>
       <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
+      ${deleteUserBtn(p)}
     </div>
     ${banBlock(p)}
     <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
@@ -849,6 +850,7 @@ async function renderCustomers(){
         <button onclick="quickRole('${p.id}','employee')">تعيين مندوب</button>
         <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
         <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
+        ${deleteUserBtn(p)}
       </div>
       ${banBlock(p)}
       <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
@@ -1048,6 +1050,42 @@ async function liftBan(id){
     if($("subCust").style.display!=="none")renderCustomers();
     if($("subStaff").style.display!=="none")renderPeople();
   }catch(e){toast("مش قادر أرفع الحظر.");}
+}
+
+let pendingDelUser=null;
+function askDeleteUser(id,name){
+  const btn=$("delu-"+id);
+  if(!btn)return;
+  if(pendingDelUser===id){pendingDelUser=null;doDeleteUser(id);return;}
+  pendingDelUser=id;
+  btn.textContent="متأكد؟ احذف نهائي";
+  btn.style.borderColor="#a12020";
+  btn.style.color="#a12020";
+  toast("هيتحذف الحساب وبياناته نهائي، ويقدر يسجل من الأول. دوس تاني للتأكيد.");
+  setTimeout(function(){
+    if(pendingDelUser===id){
+      pendingDelUser=null;
+      const b=$("delu-"+id);
+      if(b){b.textContent="حذف الحساب";b.style.borderColor="";b.style.color="";}
+    }
+  },5000);
+}
+async function doDeleteUser(id){
+  try{
+    const tok=await ensureToken();
+    if(!tok){toast("مش قادر أحذف الحساب.");return;}
+    const r=await fetch(SB+"/functions/v1/admin-delete-user",{method:"POST",headers:tokHeaders(tok),body:JSON.stringify({user_id:id})});
+    const j=await r.json().catch(function(){return {};});
+    if(r.status===403&&j&&j.error==="cannot_delete_owner"){toast("مينفعش تحذف حساب المالك.");return;}
+    if(!r.ok){toast("مش قادر أحذف الحساب.");return;}
+    toast("اتحذف الحساب.");
+    if($("subCust").style.display!=="none")renderCustomers();
+    if($("subStaff").style.display!=="none")renderPeople();
+    if($("subSet").style.display!=="none")loadBans();
+  }catch(e){toast("مش قادر أحذف الحساب.");}
+}
+function deleteUserBtn(p){
+  return `<button id="delu-${p.id}" onclick="askDeleteUser('${p.id}')">حذف الحساب</button>`;
 }
 
 /* ---------- subtabs ---------- */
