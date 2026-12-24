@@ -39,6 +39,8 @@ button.primary:disabled{opacity:.5}
 .s-delivered{background:#e8eef4;color:#33506b}.s-rejected{background:#fdeaea;color:#a12020}
 .s-held{background:#fdf0e3;color:#8a5a12}.s-assigned{background:#eaf0fd;color:#2a4a8a}
 .s-delivering{background:#f3e8fd;color:#5c2a8a}.s-cancelled{background:#eef0ef;color:#5a625d}
+@keyframes khflash{0%{background:#fff8d6;border-color:#e8d98a}70%{background:#fff8d6;border-color:#e8d98a}100%{background:#fff;border-color:#e3e8e4}}
+.khflash{animation:khflash 1.8s ease-out 1}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .row button{padding:7px 11px;border-radius:9px;border:1px solid #dfe5e1;background:#fff;font-size:13px;font-family:inherit}
 .hint{font-size:12px;color:#6a776f;margin-top:6px}
@@ -112,6 +114,7 @@ button.primary:disabled{opacity:.5}
 </section>
 
 <section id="viewMine" style="display:none">
+  <div class="card" id="mineNotice" style="display:none;background:#eef7f1;border-color:#cfe9d9;color:#0f6b46;font-weight:700;transition:opacity .5s">حالة طلبك اتحدثت</div>
   <div class="card" id="mineGuest">
     <div style="font-size:14px;color:#3c4a42">سجل دخول عشان تشوف أوردراتك.</div>
     <button class="primary" id="mineGoLogin">دخول</button>
@@ -652,7 +655,7 @@ function showTab(which){
   $("viewMine").style.display=which==="mine"?"block":"none";
   $("viewDriver").style.display=which==="driver"?"block":"none";
   $("viewStaff").style.display=which==="staff"?"block":"none";
-  if(which==="mine")renderMine();
+  if(which==="mine"){renderMine();startMinePoll();}else{stopMinePoll();}
   if(which==="driver")renderDriverOrders();
 }
 $("tabOrder").onclick=()=>{showTab("order");recheckRole();};
@@ -803,16 +806,47 @@ function fmtDate(s){try{const d=new Date(s);return d.toLocaleDateString("ar-EG",
 function st(s){return {new:"جديد",accepted:"مقبول",held:"معلّق",rejected:"مرفوض",delivered:"تم التسليم",assigned:"متعيّن",delivering:"قيد التوصيل",cancelled:"ملغي"}[s]||s;}
 function money(n){const v=Number(n||0);return (Math.round(v*100)/100)+" ج.م";}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
-async function renderMine(){
+let MINE_TIMER=null,MINE_STATE=null;
+function mineSig(o){
+  return String(o.status||"")+"|"+String(o.driver_name||o.driver||"")+"|"+String(o.driver_phone||o.driver_phone_number||"");
+}
+function minePollOn(){
+  return !!(SESS&&SESS.access_token)&&curTab()==="mine"&&document.visibilityState==="visible";
+}
+function startMinePoll(){
+  if(MINE_TIMER)return;
+  MINE_TIMER=setInterval(function(){
+    if(minePollOn())renderMine(true);
+    else if(document.visibilityState!=="visible")stopMinePoll();
+  },15000);
+}
+function stopMinePoll(){if(MINE_TIMER){clearInterval(MINE_TIMER);MINE_TIMER=null;}}
+function mineNotice(){
+  const n=$("mineNotice");
+  if(!n)return;
+  n.style.display="block";n.style.opacity="1";
+  clearTimeout(n._t);clearTimeout(n._t2);
+  n._t=setTimeout(function(){n.style.opacity="0";n._t2=setTimeout(function(){n.style.display="none";n.style.opacity="1";},600);},4000);
+}
+async function renderMine(quiet){
   const list=$("mineList");
   if(!(SESS&&SESS.access_token)){$("mineGuest").style.display="block";list.innerHTML="";return;}
   $("mineGuest").style.display="none";
-  list.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
+  if(!quiet)list.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
     const rows=await srpc("my_orders",{});
     if(!Array.isArray(rows))throw new Error("bad");
-    if(!rows.length){list.innerHTML='<div class="card"><div class="hint">مفيش أوردرات لسه.</div></div>';return;}
+    if(!rows.length){list.innerHTML='<div class="card"><div class="hint">مفيش أوردرات لسه.</div></div>';MINE_STATE={};return;}
     MINE=rows;
+    const prev=MINE_STATE||{};
+    const changed=[];
+    rows.forEach(function(o){
+      const sig=mineSig(o);
+      if(prev[o.id]!=null&&prev[o.id]!==sig)changed.push(String(o.id));
+    });
+    const next={};
+    rows.forEach(function(o){next[o.id]=mineSig(o);});
+    MINE_STATE=next;
     list.innerHTML=rows.map((o,oi)=>{
       const area=o.area||o.area_name||"";
       const svc=o.service||o.service_name||"";
@@ -835,7 +869,7 @@ async function renderMine(){
       }else{
         driverBlock=`<div class="hint" style="margin-top:6px">مستني مندوب.</div>`;
       }
-      return `<div class="card order">
+      return `<div class="card order" data-oid="${esc(String(o.id||""))}">
         <h3>${esc(o.code||"")} <span class="badge s-${esc(o.status)}">${esc(st(o.status))}</span></h3>
         <p>${esc(fmtDate(o.created_at))}</p>
         ${area?`<p>المنطقة: ${esc(area)}</p>`:""}
@@ -849,9 +883,16 @@ async function renderMine(){
         <div class="row" style="margin-top:8px"><button type="button" onclick="reorderAt(${oi})">اطلب تاني</button></div>
       </div>`;
     }).join("");
+    if(changed.length){
+      changed.forEach(function(id){
+        const el=list.querySelector('.card.order[data-oid="'+id+'"]');
+        if(el){el.classList.add("khflash");setTimeout(function(){el.classList.remove("khflash");},1900);}
+      });
+      mineNotice();
+    }
   }catch(e){
     if(String(e).indexOf("noauth")>-1){recheckRole();}
-    list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
+    if(!quiet)list.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الأوردرات، جرب تاني.</div></div>';
   }
 }
 function waStatusMsg(o){
@@ -1578,7 +1619,14 @@ $("subSetBtn").onclick=()=>showSub("settings");
     if(tok)await refreshMe();
   }
   applyRole();
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")recheckRole();});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState==="visible"){
+      recheckRole();
+      if(curTab()==="mine"){renderMine(true);startMinePoll();}
+    }else{
+      stopMinePoll();
+    }
+  });
   window.addEventListener("focus",()=>{recheckRole();});
   window.addEventListener("hashchange",()=>{applyRole();});
   setInterval(()=>{if(document.visibilityState==="visible")recheckRole();},60000);
