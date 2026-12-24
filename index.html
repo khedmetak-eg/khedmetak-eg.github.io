@@ -183,6 +183,16 @@ button.primary:active{transform:translateY(1px);box-shadow:0 3px 10px rgba(15,12
 <div class="card" id="suspendedCard" style="display:none"></div>
 <section id="viewOrder">
   <div class="card" id="orderBanCard" style="display:none"></div>
+  <div class="card" id="verifyCard" style="display:none">
+    <div style="font-weight:800;margin-bottom:6px">حسابك محتاج تفعيل</div>
+    <div class="hint">عشان تقدر تطلب، لازم نتأكد من رقمك. كلّم الدعم على واتساب وهياخد منك كود التفعيل، وبعدها اكتبه هنا.</div>
+    <div class="row" style="margin-top:10px">
+      <a id="verifyWa" href="#" target="_blank" style="padding:9px 13px;border-radius:11px;border:1px solid #dfe5e1;background:#fff;font-size:13px;font-weight:600;color:#0f7b4f;text-decoration:none">اطلب التفعيل على واتساب</a>
+    </div>
+    <label>كود التفعيل</label>
+    <div class="inline"><input id="verifyCode" inputmode="numeric" maxlength="8" placeholder="اكتب الكود اللي وصلك"><button class="primary" id="verifyBtn">تأكيد</button></div>
+    <div class="msg" id="verifyMsg"></div>
+  </div>
   <div class="card" id="authCard">
     <div class="segs"><button id="segLogin" class="on">دخول</button><button id="segSignup">حساب جديد</button></div>
     <div id="signupNameWrap" style="display:none"><label>الاسم</label><input id="aName" placeholder="اسمك بالكامل"></div>
@@ -903,6 +913,7 @@ function applyRoleNow(){
     return;
   }
   const u=sessUser();
+  paintVerifyCard();
   $("whoName").textContent=u.name||u.phone||"";
   $("who").style.display="flex";
   if(!CAP_PROBED){CAP_PROBED=true;probeCaps();}
@@ -1012,6 +1023,7 @@ async function probeCaps(){
   try{await srpc("order_track",{p_code:"__probe__"});CAP.track=true;}catch(e){CAP.track=(String(e).indexOf("unauthorized")<0&&String(e).indexOf("noauth")<0&&String(e).indexOf("PGRST")<0);}
   try{await srpc("coupon_check",{p_code:"__probe__",p_fee:0});CAP.coupon=true;}catch(e){CAP.coupon=String(e).indexOf("coupon_not_found")>-1;}
   try{await srpc("order_messages",{p_code:"__probe__",p_after:0});CAP.chat=true;}catch(e){CAP.chat=(String(e).indexOf("no_order")>-1||String(e).indexOf("unauthorized")>-1);}
+  try{const v=await srpc("my_verification",{});VERIF=(v&&typeof v.verified!=="undefined")?v:{verified:true,attempts_left:5};CAP.verify=true;}catch(e){VERIF={verified:true,attempts_left:5};CAP.verify=false;}
   try{CAP.primary=await srpc("am_i_primary",{})===true;}catch(e){CAP.primary=false;}
   CAP.comp=CAP.addr;
   const w=$("addrWrap");if(w)w.style.display=CAP.addr?"block":"none";
@@ -1507,6 +1519,8 @@ async function couponPreview(){
   }
 }
 let COUPONS=[];
+let VERIF={verified:true,attempts_left:5};
+let VCODES={};
 async function loadCoupons(){
   const card=$("couponCard");
   if(!card||!$("couponsBox"))return;
@@ -1641,6 +1655,67 @@ async function sendChat(){
   }
   $("chatSend").disabled=false;
 }
+/* ---------- تفعيل الحساب بكود ---------- */
+function paintVerifyCard(){
+  const c=$("verifyCard");
+  if(!c)return;
+  const need=!!(CAP.verify&&VERIF&&VERIF.verified===false);
+  c.style.display=need?"block":"none";
+  if(!need)return;
+  const a=$("verifyWa");
+  if(a){
+    const txt=encodeURIComponent("السلام عليكم، محتاج أفعّل حسابي على خدمتك. رقمي: "+((sessUser()||{}).phone||""));
+    a.href=SUPPORT_WHATSAPP?("https://wa.me/"+SUPPORT_WHATSAPP+"?text="+txt):"#";
+  }
+  const m=$("verifyMsg");
+  if(m&&VERIF.attempts_left!=null&&VERIF.attempts_left<5&&VERIF.attempts_left>0){
+    m.className="hint";m.textContent="فاضل لك "+VERIF.attempts_left+" محاولة.";
+  }
+}
+async function doVerify(){
+  const m=$("verifyMsg"),inp=$("verifyCode");
+  if(!inp)return;
+  const v=(inp.value||"").trim();
+  m.className="msg";
+  if(!v){m.className="msg err";m.textContent="اكتب الكود الأول.";return;}
+  $("verifyBtn").disabled=true;
+  try{
+    await srpc("verify_my_account",{p_code:v});
+    VERIF={verified:true,attempts_left:5};
+    inp.value="";
+    m.className="msg ok";m.textContent="تم التحقق من الرقم — تقدر تطلب دلوقتي.";
+    paintVerifyCard();
+    toast("تم التحقق من الرقم.");
+    try{await refreshMe();}catch(e){}
+  }catch(e){
+    const t=String(e);
+    m.className="msg err";
+    if(t.indexOf("wrong_code")>-1)m.textContent="الكود غلط. راجع الكود اللي وصلك من الدعم.";
+    else if(t.indexOf("too_many_attempts")>-1)m.textContent="عدد المحاولات خلص. كلّم الدعم على واتساب يبعتلك كود جديد.";
+    else if(t.indexOf("bad_code")>-1)m.textContent="اكتب الكود الأول.";
+    else m.textContent="مش قادر أتحقق دلوقتي، جرب تاني.";
+    try{const v2=await srpc("my_verification",{});if(v2)VERIF=v2;}catch(e2){}
+    paintVerifyCard();
+  }
+  $("verifyBtn").disabled=false;
+}
+/* ---------- أكواد التفعيل للمالك والأدمن ---------- */
+async function loadVerifyCodes(){
+  try{const r=await srpc("staff_verify_codes",{});VCODES={};(r||[]).forEach(function(x){VCODES[x.id]=x;});}
+  catch(e){VCODES={};}
+}
+function verifyLine(id){
+  const v=VCODES[id];
+  if(!v)return "";
+  if(v.verified)return '<div style="font-size:12.5px;color:#0f6b46;font-weight:700;margin-top:4px">✓ تم التحقق من الرقم</div>';
+  return '<div style="font-size:12.5px;color:#8a5a12;font-weight:700;margin-top:4px">غير موثّق — كود التفعيل: <span style="font-family:monospace;font-size:14px;letter-spacing:2px">'+esc(v.verify_code||"")+'</span>'+
+    (v.verify_attempts?(' · محاولات غلط: '+esc(v.verify_attempts)):'')+
+    ' <button type="button" onclick="resetVerifyCode(\''+esc(id)+'\')" style="padding:3px 8px;border-radius:8px;border:1px solid #dfe5e1;background:#fff;font-size:12px;font-family:inherit">كود جديد</button></div>';
+}
+async function resetVerifyCode(id){
+  try{await srpc("staff_reset_verify",{p_user:id});toast("اتعمل كود جديد للحساب.");await loadVerifyCodes();renderCustomers();}
+  catch(e){toast("مش قادر أعمل كود جديد.");}
+}
 function saveLastOrder(){
   try{
     localStorage.setItem("kh_last",JSON.stringify({
@@ -1663,11 +1738,13 @@ function restoreLastOrder(){
     if(l.name&&$("name")&&!$("name").value)$("name").value=l.name;
   }catch(e){}
 }
+if($("verifyBtn"))$("verifyBtn").onclick=doVerify;
 if($("couponBtn"))$("couponBtn").onclick=couponPreview;
 if($("coupAddBtn"))$("coupAddBtn").onclick=addCoupon;
 $("submitBtn").onclick=async()=>{
   const m=$("msg");m.className="msg";
   if(isBlocked()){m.className="msg err";m.textContent=banText();return;}
+  if(CAP.verify&&VERIF&&VERIF.verified===false){m.className="msg err";m.textContent="حسابك محتاج تفعيل الأول — الكارت اللي فوق فيه الخطوات.";try{$("verifyCard").scrollIntoView({block:"center"});}catch(e){}return;}
   const body={p_name:$("name").value.trim(),p_phone:$("phone").value.trim(),p_landline:$("landline").value.trim()||null,
     p_area:Number($("area").value)||null,p_address:$("address").value.trim(),p_service:Number($("service").value)||null,
     p_shop_type:$("shopType").value,p_shop_name:$("shopName").value.trim()||null,p_details:$("details").value.trim(),p_notes:$("notes").value.trim()};
@@ -2325,6 +2402,7 @@ function personCard(p,kind){
   return `<div class="person">
     <h3>${esc(p.name||"")}</h3>
     <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${kind==="employee"?' <span class="badge" style="background:'+(p.available===false?"#eef0ef":"#e6f6ee")+';color:'+(p.available===false?"#5a625d":"#0f6b46")+'">'+(p.available===false?"مغلق":"متاح")+'</span>':""}</p>
+    ${verifyLine(p.id)}
     <p>انضم ${esc(fmtDate(p.created_at))} — أوردرات مسلّمة ${esc(p.deliveries||0)} — توصيل ${esc(p.fees_delivered||0)} ج.م</p>
     <div class="inline" style="margin-top:8px">${roleSel}<button class="primary" onclick="setRole('${p.id}')">تحديث الدور</button></div>
     ${kind==="employee"?`<div class="row" style="margin-top:8px"><button type="button" onclick="openDriverProfile('${p.id}')">ملف المندوب</button></div><div id="prof-${p.id}"></div>`:""}
@@ -2518,9 +2596,11 @@ async function renderCustomers(){
     CUSTOMERS=cs;
     await loadPidMap();
     await loadPresence();
+    await loadVerifyCodes();
     box.innerHTML=cs.length?cs.map(p=>`<div class="card person" data-acc="${esc((p.name||"")+" "+(p.phone||"")+" "+pidOf(p.id))}">
       <h3>${esc(p.name||"")}</h3>
       <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${pidOf(p.id)?" · رقم الحساب: "+esc(pidOf(p.id)):""}</p>
+      ${verifyLine(p.id)}
       <p>انضم ${esc(fmtDate(p.created_at))}</p>
       ${presenceLine(p.id)}
       <div class="row">
