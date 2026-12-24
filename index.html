@@ -2122,7 +2122,7 @@ async function renderCustomers(){
     await loadPresence();
     box.innerHTML=cs.length?cs.map(p=>`<div class="card person" data-acc="${esc((p.name||"")+" "+(p.phone||"")+" "+pidOf(p.id))}">
       <h3>${esc(p.name||"")}</h3>
-      <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${pidOf(p.id)?" · ID: "+esc(pidOf(p.id)):""}</p>
+      <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${pidOf(p.id)?" · رقم الحساب: "+esc(pidOf(p.id)):""}</p>
       <p>انضم ${esc(fmtDate(p.created_at))}</p>
       ${presenceLine(p.id)}
       <div class="row">
