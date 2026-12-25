@@ -2875,8 +2875,7 @@ async function renderPeople(){
     const empV=vis(emp), admV=vis(adm);
     EMPLOYEES=emp;
     $("employeesList").innerHTML=empV.length?empV.map(p=>personCard(p,"employee")).join(""):'<p class="hint">مفيش مندوبين لسه. المندوب بيسجل حساب عادي الأول وبعدين ترقّيه من هنا.</p>';
-    const selfOwner=isOwner?ownerSelfCard():"";
-    $("adminsList").innerHTML=selfOwner+(admV.length?admV.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>');
+    $("adminsList").innerHTML=admV.length?admV.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>';
     renderOwners();
     try{loadAllPenalties();}catch(e){}
   }catch(e){toast("مش قادر أجيب القايمة.");}
