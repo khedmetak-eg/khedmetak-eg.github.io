@@ -414,6 +414,7 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
     <div class="subtabs">
       <button id="subOrdersBtn" class="on">الطلبات</button>
       <button id="subStaffBtn">المندوبين</button>
+      <button id="subEmpBtn">الموظفين</button>
       <button id="subCustBtn">الحسابات</button>
       <button id="subLogBtn">السجل</button>
       <button id="subRepBtn">التقارير</button>
@@ -453,6 +454,26 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
         <div id="adminsList"></div>
       </div>
       <div id="ownersCard"></div>
+    </div>
+
+    <div id="subEmp" style="display:none">
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px">الموظفين وطلبات التوظيف</div>
+        <div class="hint">كل مندوب جديد لازم يقدم بياناته وصور بطاقته، وانت توافق أو ترفض بسبب. صفحة الطلبات مقفولة عليه لحد الموافقة.</div>
+        <div class="row" style="margin-top:8px"><button type="button" onclick="loadApps()">تحديث الطلبات</button></div>
+      </div>
+      <div id="appsList"></div>
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:8px">عهدة المندوبين</div>
+        <div class="hint">الكاش اللي خرج بيه واللي رجع بيه، والنظام يحسب عمولته وحصة الشركة من طلبات اليوم.</div>
+        <label style="margin-top:8px">المندوب</label>
+        <select id="custDriver"></select>
+        <label>اليوم</label><input id="custDay" type="date">
+        <div class="inline"><input id="custOut" inputmode="decimal" placeholder="كاش خرج بيه"><input id="custIn" inputmode="decimal" placeholder="كاش رجع بيه"></div>
+        <div class="inline"><input id="custBack" inputmode="decimal" placeholder="اللي سلمه للشركة"><input id="custNote" placeholder="ملاحظة"></div>
+        <button class="primary" type="button" onclick="saveCustody()">احسب واحفظ</button>
+        <div id="custResult" style="margin-top:10px"></div>
+      </div>
     </div>
 
     <div id="subCust" style="display:none">
@@ -578,10 +599,13 @@ const $=id=>document.getElementById(id);
 async function rpc(fn,body){const r=await fetch(SB+"/rest/v1/rpc/"+fn,{method:"POST",headers:H,body:JSON.stringify(body||{})});if(!r.ok)throw new Error(await r.text());const t=await r.text();return t?JSON.parse(t):null;}
 async function get(table,q){const r=await fetch(SB+"/rest/v1/"+table+"?"+q,{headers:H});return r.json();}
 async function loadAreas(){
-  try{AREAS=await get("areas","select=id,name,fee&active=eq.true&order=id");}catch(e){}
+  try{AREAS=await get("areas","select=id,name,fee,commission&active=eq.true&order=id");}catch(e){}
   if($("areaList"))$("areaList").innerHTML=AREAS.map(a=>`<span class="area-chip">${a.name} — <b>${a.fee} ج.م</b></span>`).join(" ");
   if($("area"))$("area").innerHTML='<option value="">اختار المنطقة</option>'+AREAS.map(a=>`<option value="${a.id}">${a.name}</option>`).join("");
-  if($("areasAdmin"))$("areasAdmin").innerHTML=AREAS.map(a=>`<div class="row" style="justify-content:space-between"><span>${a.name} — ${a.fee} ج.م</span><button onclick="delArea(${a.id})">حذف</button></div>`).join("");
+  if($("areasAdmin"))$("areasAdmin").innerHTML=AREAS.map(a=>`<div style="border-top:1px solid #eef1ef;padding:8px 0">
+    <div class="row" style="justify-content:space-between"><span>${esc(a.name)} — توصيل ${esc(a.fee)} ج.م</span><button onclick="delArea(${a.id})">حذف</button></div>
+    <div class="inline" style="margin-top:6px"><input id="ac-${a.id}" inputmode="decimal" value="${esc(a.commission==null?0:a.commission)}" placeholder="عمولة المندوب" style="max-width:130px"><button type="button" onclick="saveAreaComm(${a.id})">حفظ العمولة</button><span class="hint">عمولة المندوب للطلب</span></div>
+  </div>`).join("");
 }
 async function loadServices(){
   try{const s=await get("services","select=id,name&active=eq.true&order=id");
@@ -2278,6 +2302,12 @@ async function renderDriverOrders(quiet){
   const box=$("driverList");
   if(!box)return;
   if(!quiet)box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
+  let app=null;
+  try{app=await srpc("my_driver_app",{});}catch(e){app=null;}
+  if(!app||app.status!=="approved"){
+    box.innerHTML=driverGateHtml(app);
+    return;
+  }
   let rows;
   try{rows=await srpc("staff_orders",{});}
   catch(e){
@@ -2295,7 +2325,8 @@ async function renderDriverOrders(quiet){
   SEEN_IDS=ids;
   DRIVER_ROWS=live;
   try{syncAutoShare(live);}catch(e){}
-  box.innerHTML=shareLine()+availCard()+driverSummaryCard(rows,stats)+(live.length?live.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
+  box.innerHTML=shareLine()+availCard()+driverSummaryCard(rows,stats)+'<div id="custBox"></div>'+(live.length?live.map(empCard).join(""):'<div class="card"><div class="hint">مفيش أوردرات متعيّنة لك لسه.</div></div>');
+  try{paintDriverCustody();}catch(e){}
 }
 function cairoDay(v){
   try{return new Date(v).toLocaleDateString("en-CA",{timeZone:"Africa/Cairo"});}catch(e){return "";}
@@ -3377,8 +3408,8 @@ function deleteUserBtn(p){
 
 /* ---------- subtabs ---------- */
 function showSub(which){
-  const map={orders:"subOrders",staff:"subStaff",customers:"subCust",log:"subLog",reports:"subRep",settings:"subSet"};
-  const btn={orders:"subOrdersBtn",staff:"subStaffBtn",customers:"subCustBtn",log:"subLogBtn",reports:"subRepBtn",settings:"subSetBtn"};
+  const map={orders:"subOrders",staff:"subStaff",employees:"subEmp",customers:"subCust",log:"subLog",reports:"subRep",settings:"subSet"};
+  const btn={orders:"subOrdersBtn",staff:"subStaffBtn",employees:"subEmpBtn",customers:"subCustBtn",log:"subLogBtn",reports:"subRepBtn",settings:"subSetBtn"};
   Object.keys(map).forEach(k=>{
     $(map[k]).style.display=(k===which)?"block":"none";
     $(btn[k]).classList.toggle("on",k===which);
@@ -3392,6 +3423,7 @@ function showSub(which){
 }
 $("subOrdersBtn").onclick=()=>showSub("orders");
 $("subStaffBtn").onclick=()=>showSub("staff");
+$("subEmpBtn").onclick=()=>showSub("employees");
 $("subCustBtn").onclick=()=>showSub("customers");
 $("subLogBtn").onclick=()=>showSub("log");
 $("subRepBtn").onclick=()=>showSub("reports");
@@ -3568,5 +3600,225 @@ function askDelRating(code){
   });
 }
 </script>
+<script>
+/* ===== طلبات التوظيف + العهدة + عمولة المنطقة ===== */
+let MYAPP=null,MYID=null,APPS=null,CUST_DAY=null;
+async function myUid(){
+  if(MYID)return MYID;
+  try{const m=await srpc("me",{});MYID=(m&&m.id)||null;}catch(e){}
+  return MYID;
+}
+function cairoToday(){try{return cairoDayOf(new Date().toISOString());}catch(e){return new Date().toISOString().slice(0,10);}}
+async function uploadDoc(path,file){
+  const tok=await ensureToken(); if(!tok)throw new Error("noauth");
+  const r=await fetch(SB+"/storage/v1/object/driver-docs/"+path.split("/").map(encodeURIComponent).join("/"),
+    {method:"POST",headers:{"apikey":KEY,"Authorization":"Bearer "+tok,"Content-Type":file.type||"image/jpeg","x-upsert":"true"},body:file});
+  if(!r.ok)throw new Error(await r.text());
+  return path;
+}
+async function signedUrl(path,secs){
+  if(!path)return "";
+  const tok=await ensureToken(); if(!tok)return "";
+  try{
+    const r=await fetch(SB+"/storage/v1/object/sign/driver-docs/"+path.split("/").map(encodeURIComponent).join("/"),
+      {method:"POST",headers:tokHeaders(tok),body:JSON.stringify({expiresIn:secs||120})});
+    if(!r.ok)return "";
+    const j=await r.json();
+    return (j&&j.signedURL)?(SB+"/storage/v1"+j.signedURL):"";
+  }catch(e){return "";}
+}
+function appStatusAr(s){return {pending:"تحت المراجعة",approved:"مقبول",rejected:"مرفوض"}[s]||"لسه مقدمش";}
+function driverFormHtml(app){
+  const a=app||{};
+  return `<div class="card">
+    <div style="font-weight:700;margin-bottom:6px">لازم تكمّل بياناتك الأول</div>
+    <div class="hint">صفحة الطلبات مقفولة لحد ما تتم الموافقة على بياناتك. اكتب الاسم ثلاثي، والرقم القومي 14 رقم، وارفع صور البطاقة (وش وضهر).</div>
+    <label style="margin-top:8px">الاسم ثلاثي</label><input id="appName" value="${esc(a.full_name||"")}">
+    <label>الموبايل</label><input id="appPhone" inputmode="tel" value="${esc(a.phone||(sessUser().phone||""))}">
+    <label>الرقم القومي (14 رقم)</label><input id="appNid" inputmode="numeric" maxlength="14" value="${esc(a.national_id||"")}">
+    <label>العنوان</label><input id="appAddr" value="${esc(a.address||"")}">
+    <label>صورة البطاقة (وش)</label><input id="appFront" type="file" accept="image/*">
+    <label>صورة البطاقة (ضهر)</label><input id="appBack" type="file" accept="image/*">
+    <label>اسم شخص للطوارئ</label><input id="appEm" value="${esc(a.emergency_name||"")}">
+    <label>رقم الطوارئ</label><input id="appEph" inputmode="tel" value="${esc(a.emergency_phone||"")}">
+    <button class="primary" type="button" onclick="submitDriverApp()">ابعت الطلب</button>
+    <div class="msg" id="appMsg"></div>
+  </div>`;
+}
+function driverGateHtml(app){
+  if(app&&app.status==="pending"){
+    return `<div class="card">
+      <div style="font-weight:700;margin-bottom:6px">طلبك تحت المراجعة</div>
+      <div class="hint">استلمنا بياناتك وبنراجعها. صفحة الطلبات هتفتح لوحدها أول ما تتم الموافقة.</div>
+      <div style="margin-top:10px;font-size:14px">الاسم: ${esc(app.full_name||"")}<br>الرقم القومي: ${esc(app.national_id||"")}<br>الموبايل: ${esc(app.phone||"")}</div>
+      <div class="hint" style="margin-top:6px">اتبعت ${esc(tsAr(app.created_at))}</div>
+    </div>`;
+  }
+  if(app&&app.status==="rejected"){
+    return `<div class="card" style="border-color:#f3c9c9;background:#fdf3f3">
+      <div style="font-weight:700;margin-bottom:6px;color:#a12020">طلبك اترفض</div>
+      <div style="font-size:14px">السبب: ${esc(app.reason||"مش محدد")}</div>
+      <div class="hint">صحّح البيانات وابعت تاني، أو كلّم الدعم.</div>
+    </div>`+driverFormHtml(app);
+  }
+  return driverFormHtml(app);
+}
+async function submitDriverApp(){
+  const g=function(id){const e=$(id);return e&&e.value?e.value.trim():"";};
+  const name=g("appName"),phone=g("appPhone"),nid=g("appNid"),addr=g("appAddr"),em=g("appEm"),eph=g("appEph");
+  const msg=$("appMsg");
+  function bad(t){if(msg){msg.className="msg err";msg.style.display="block";msg.textContent=t;}toast(t);}
+  if(name.split(/\s+/).filter(Boolean).length<3)return bad("اكتب الاسم ثلاثي كامل.");
+  if(!/^[0-9]{14}$/.test(nid))return bad("الرقم القومي لازم 14 رقم.");
+  if(!phone||!addr||!em||!eph)return bad("كمّل كل البيانات.");
+  const f1=$("appFront")&&$("appFront").files&&$("appFront").files[0];
+  const f2=$("appBack")&&$("appBack").files&&$("appBack").files[0];
+  if(!f1||!f2)return bad("ارفع صور البطاقة (وش وضهر).");
+  const btn=document.querySelector("#appMsg");
+  if(msg){msg.className="msg";msg.style.display="block";msg.textContent="جاري رفع الصور...";}
+  try{
+    const uid=await myUid();
+    if(!uid)throw new Error("noauth");
+    const stamp=Date.now();
+    const front=await uploadDoc(uid+"/front-"+stamp+".jpg",f1);
+    const back=await uploadDoc(uid+"/back-"+stamp+".jpg",f2);
+    if(msg)msg.textContent="جاري إرسال الطلب...";
+    await srpc("driver_apply",{p:{name:name,phone:phone,nid:nid,address:addr,em_name:em,em_phone:eph,front:front,back:back}});
+    toast("اتبعت طلبك، مستني الموافقة.");
+    await renderDriverOrders(true);
+  }catch(e){
+    const t=String(e);
+    bad(t.indexOf("bad_nid")>-1?"الرقم القومي لازم 14 رقم.":(t.indexOf("not_driver")>-1?"الحساب ده مش مندوب.":"مش قادر أبعت الطلب، جرب تاني."));
+  }
+}
+/* ---------- عهدة المندوب (شاشة المندوب) ---------- */
+async function paintDriverCustody(){
+  const box=$("custBox"); if(!box)return;
+  const day=cairoToday(); CUST_DAY=day;
+  let calc=null,row=null,uid=null;
+  try{uid=await myUid();}catch(e){}
+  if(!uid)return;
+  try{calc=await srpc("custody_calc",{p_driver:uid,p_day:day});}catch(e){calc=null;}
+  try{row=await srpc("custody_get",{p_driver:uid,p_day:day});}catch(e){row=null;}
+  if(!calc)return;
+  const out=Number((row&&row.cash_out)||0),inn=Number((row&&row.cash_in)||0),back=Number((row&&row.handed_back)||0);
+  const comm=Number(calc.commission||0),share=Number(calc.company_share||0);
+  const expect=inn-out-comm, diff=back-expect;
+  box.innerHTML=`<div class="card" style="background:#fbfcfb">
+    <div style="font-weight:700;margin-bottom:8px">عهدة النهاردة · ${esc(day)}</div>
+    <div class="stat"><span>عدد الطلبات</span><b>${esc(calc.orders)}</b></div>
+    <div class="stat"><span>عمولتك</span><b>${esc(money(comm))}</b></div>
+    <div class="stat"><span>حصة الشركة</span><b>${esc(money(share))}</b></div>
+    <div class="stat"><span>كاش خرجت بيه</span><b>${esc(money(out))}</b></div>
+    <div class="stat"><span>كاش رجعت بيه</span><b>${esc(money(inn))}</b></div>
+    <div class="stat"><span>المفروض تسلّمه</span><b>${esc(money(expect))}</b></div>
+    <div class="stat"><span>اللي سلمته</span><b>${esc(money(back))}</b></div>
+    <div class="hint" style="margin-top:6px">${diff===0?"العهدة مظبوطة.":("الفرق: "+money(diff))}</div>
+  </div>`;
+}
+/* ---------- لوحة الإدارة: الطلبات ---------- */
+async function loadApps(){
+  const box=$("appsList"); if(!box)return;
+  box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
+  try{APPS=await srpc("staff_driver_apps",{})||[];}catch(e){APPS=[];}
+  renderApps();
+  try{await fillCustodyDrivers();}catch(e){}
+}
+function renderApps(){
+  const box=$("appsList"); if(!box)return;
+  if(!APPS||!APPS.length){box.innerHTML='<div class="card"><div class="hint">مفيش طلبات توظيف لسه.</div></div>';return;}
+  box.innerHTML=APPS.map(function(a){
+    const chip=a.status==="approved"?'background:#e8f5ec;color:#0f6b46':(a.status==="rejected"?'background:#fdeaea;color:#a12020':'background:#fff4e5;color:#a05a00');
+    return `<div class="card person">
+      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span></h3>
+      <p>${esc(a.phone||"")} · ${esc(a.nid||"")}</p>
+      <p class="hint">اتبعت ${esc(tsAr(a.at))}${a.reason?(" · سبب الرفض: "+esc(a.reason)):""}</p>
+      <div class="row"><button type="button" onclick="openApp('${esc(a.user_id)}')">افتح الطلب</button></div>
+      <div id="appbox-${esc(a.user_id)}"></div>
+    </div>`;
+  }).join("");
+}
+async function openApp(uid){
+  const box=$("appbox-"+uid); if(!box)return;
+  const a=(APPS||[]).find(function(x){return x.user_id===uid;});
+  if(!a)return;
+  box.innerHTML='<div class="hint" style="margin-top:8px">جاري تحميل الصور...</div>';
+  const f=await signedUrl(a.front,180),b=await signedUrl(a.back,180);
+  box.innerHTML=`<div style="margin-top:10px;border-top:1px solid #eef1ef;padding-top:10px">
+    <div style="font-size:14px;line-height:1.9">
+      الاسم ثلاثي: ${esc(a.full_name||"")}<br>
+      الموبايل: ${esc(a.phone||"")}<br>
+      الرقم القومي: ${esc(a.nid||"")}<br>
+      العنوان: ${esc(a.address||"")}<br>
+      للطوارئ: ${esc(a.em_name||"")} — ${esc(a.em_phone||"")}
+    </div>
+    <div style="margin-top:10px">${f?('<img src="'+esc(f)+'" alt="وش البطاقة" style="width:100%;border-radius:10px;border:1px solid #e6ebe7">'):'<div class="hint">صورة الوش مش متاحة.</div>'}</div>
+    <div style="margin-top:8px">${b?('<img src="'+esc(b)+'" alt="ضهر البطاقة" style="width:100%;border-radius:10px;border:1px solid #e6ebe7">'):'<div class="hint">صورة الضهر مش متاحة.</div>'}</div>
+    <label style="margin-top:10px">سبب الرفض (لو هترفض)</label>
+    <input id="rj-${esc(uid)}" placeholder="اكتب السبب اللي المندوب هيشوفه">
+    <div class="row" style="margin-top:8px">
+      <button class="primary" type="button" onclick="decideApp('${esc(uid)}',true)">موافقة</button>
+      <button type="button" onclick="decideApp('${esc(uid)}',false)">رفض</button>
+    </div>
+    <div class="msg" id="dmsg-${esc(uid)}"></div>
+  </div>`;
+}
+async function decideApp(uid,ok){
+  const rj=$("rj-"+uid),msg=$("dmsg-"+uid);
+  const reason=rj&&rj.value?rj.value.trim():"";
+  if(!ok&&!reason){if(msg){msg.className="msg err";msg.style.display="block";msg.textContent="اكتب سبب الرفض الأول.";}return;}
+  try{
+    await srpc("staff_driver_decide",{p_user:uid,p_ok:!!ok,p_reason:ok?null:reason});
+    const a=(APPS||[]).find(function(x){return x.user_id===uid;})||{};
+    try{await logSite(ok?"driver_approved":"driver_rejected",ok?"تمت الموافقة":reason,a.full_name||a.name||"");}catch(e){}
+    toast(ok?"اتوافق على الطلب — صفحة الطلبات فتحت له.":"اترفض الطلب.");
+    await loadApps();
+  }catch(e){
+    if(msg){msg.className="msg err";msg.style.display="block";msg.textContent="مش قادر أسجل القرار، جرب تاني.";}
+  }
+}
+/* ---------- عهدة المندوبين (لوحة الإدارة) ---------- */
+async function fillCustodyDrivers(){
+  const sel=$("custDriver"); if(!sel)return;
+  let list=[];
+  try{list=await srpc("staff_list",{p_role:"employee"})||[];}catch(e){list=[];}
+  sel.innerHTML=list.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name||p.phone||"")+'</option>';}).join("")||'<option value="">مفيش مندوبين</option>';
+  if($("custDay")&&!$("custDay").value)$("custDay").value=cairoToday();
+}
+async function saveCustody(){
+  const sel=$("custDriver"),day=$("custDay");
+  const uid=sel?sel.value:"",d=day?day.value:"";
+  if(!uid){toast("اختار المندوب.");return;}
+  if(!d){toast("اختار اليوم.");return;}
+  const num=function(id){const e=$(id);const v=e&&e.value?Number(e.value):0;return isNaN(v)?0:v;};
+  try{
+    await srpc("custody_set",{p_driver:uid,p_day:d,p_out:num("custOut"),p_in:num("custIn"),p_back:num("custBack"),p_note:($("custNote")?$("custNote").value.trim():null)});
+    const calc=await srpc("custody_calc",{p_driver:uid,p_day:d});
+    const row=await srpc("custody_get",{p_driver:uid,p_day:d});
+    const out=Number((row&&row.cash_out)||0),inn=Number((row&&row.cash_in)||0),back=Number((row&&row.handed_back)||0);
+    const comm=Number(calc.commission||0),share=Number(calc.company_share||0);
+    const expect=inn-out-comm,diff=back-expect;
+    $("custResult").innerHTML=`<div class="card" style="background:#fbfcfb">
+      <div style="font-weight:700;margin-bottom:8px">عهدة ${esc(d)}</div>
+      <div class="stat"><span>عدد الطلبات</span><b>${esc(calc.orders)}</b></div>
+      <div class="stat"><span>عمولة المندوب</span><b>${esc(money(comm))}</b></div>
+      <div class="stat"><span>حصة الشركة</span><b>${esc(money(share))}</b></div>
+      <div class="stat"><span>كاش خرج بيه</span><b>${esc(money(out))}</b></div>
+      <div class="stat"><span>كاش رجع بيه</span><b>${esc(money(inn))}</b></div>
+      <div class="stat"><span>المفروض يسلّم</span><b>${esc(money(expect))}</b></div>
+      <div class="stat"><span>اللي سلّمه</span><b>${esc(money(back))}</b></div>
+      <div class="hint" style="margin-top:6px">${diff===0?"العهدة مظبوطة.":("الفرق: "+money(diff))}</div>
+    </div>`;
+    toast("اتحفظت العهدة.");
+  }catch(e){toast("مش قادر أحفظ العهدة، جرب تاني.");}
+}
+async function saveAreaComm(id){
+  const el=$("ac-"+id); const v=el?Number(el.value):0;
+  if(isNaN(v)||v<0){toast("العمولة مش مظبوطة.");return;}
+  try{await srpc("area_set_commission",{p_id:id,p_comm:v});toast("اتحفظت عمولة المنطقة.");await loadAreas();}
+  catch(e){toast("مش قادر أحفظ العمولة.");}
+}
+</script>
+
 </body>
 </html>
