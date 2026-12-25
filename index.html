@@ -2599,6 +2599,7 @@ async function demoteOwner(id,name){
     await srpc("demote_co_owner",{p_user:id});
     toast(name+" بقى أدمن.");
     renderOwners();renderPeople();
+    if($("subCust")&&$("subCust").style.display!=="none")renderCustomers();
   }catch(e){
     const t=String(e);
     if(t.indexOf("protected")>-1||t.indexOf("unauthorized")>-1)toast("مش مسموح بتخفيض الحساب ده.");
@@ -3046,8 +3047,11 @@ function accountCard(p){
   const base='<p>'+esc(p.phone||"")+(p.active===false?" — موقوف":"")+(pid?" · رقم الحساب: "+esc(pid):"")+'</p>'+
     '<p>انضم '+esc(fmtDate(p.created_at))+'</p>';
   if(p.role==="owner"||p.is_service){
+    const canDemote=(p.role==="owner"&&CAP.primary&&p.id!==((PROFILE&&PROFILE.id)||""));
     return '<div class="card person" data-acc="'+esc(acc)+'">'+head+base+
-      '<div class="hint" style="margin-top:6px">'+(p.role==="owner"?"إجراءات الملاك في كارت «الملاك» جوه المندوبين.":"حساب خدمي — مفيش عليه إجراءات.")+'</div></div>';
+      '<div class="hint" style="margin-top:6px">'+(p.role==="owner"?"إجراءات الملاك في كارت «الملاك» جوه المندوبين.":"حساب خدمي — مفيش عليه إجراءات.")+'</div>'+
+      (canDemote?'<div class="row"><button onclick="demoteOwner(\''+p.id+'\',\''+esc(p.name||"")+'\')">تخفيض لأدمن</button></div>':"")+
+    '</div>';
   }
   const isStaffRow=(p.role==="admin"||p.role==="employee");
   return '<div class="card person" data-acc="'+esc(acc)+'">'+head+base+
