@@ -3423,7 +3423,7 @@ function showSub(which){
 }
 $("subOrdersBtn").onclick=()=>showSub("orders");
 $("subStaffBtn").onclick=()=>showSub("staff");
-$("subEmpBtn").onclick=()=>showSub("employees");
+$("subEmpBtn").onclick=()=>{showSub("employees");try{loadApps();}catch(e){}};
 $("subCustBtn").onclick=()=>showSub("customers");
 $("subLogBtn").onclick=()=>showSub("log");
 $("subRepBtn").onclick=()=>showSub("reports");
