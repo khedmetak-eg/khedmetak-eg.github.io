@@ -884,6 +884,8 @@ function renderDrawer(){
       '<div class="drow" onclick="DRAWER=\'pass\';renderDrawer()"><span>تغيير كلمة المرور</span><b>›</b></div>'+
       (CAP.pid&&MYPID?'<div class="drow" style="cursor:default"><span>رقم الحساب</span><b>'+esc(MYPID)+'</b></div>':"")+
     '</div>'+
+    ((PROFILE&&(curRole()==="customer"||curRole()==="employee"))?'<div class="dsecTitle">الشغل</div>'+
+      '<div class="dsec"><div class="drow" onclick="closeDrawer();openJobForm()"><span>تقديم على الوظيفة</span><b>›</b></div></div>':"")+
     '<div class="dsecTitle">المساعدة</div>'+
     '<div class="dsec">'+
       '<div class="drow" onclick="closeDrawer();openRules()"><span>قوانين الأبلكيشن</span><b>›</b></div>'+
@@ -3727,9 +3729,12 @@ async function submitDriverApp(){
     await srpc("driver_apply",{p:{name:name,phone:phone,nid:nid,address:addr,em_name:em,em_phone:eph,front:front,back:back}});
     window.APP_FORM={};window.APP_DIRTY=false;window.APP_STATUS_SEEN="pending";
     toast("اتبعت طلبك، مستني الموافقة.");
-    await renderDriverOrders(true);
+    if(document.getElementById("jobView")){try{await openJobForm();}catch(e){}}
+    if(curRole()==="employee"){await renderDriverOrders(true);}
   }catch(e){
     const t=String(e);
+    if(t.indexOf("already_approved")>-1){toast("طلبك مقبول بالفعل.");if(document.getElementById("jobView")){try{await openJobForm();}catch(e){}}return;}
+    if(t.indexOf("not_allowed")>-1){toast("الحساب ده مش بيقدم على الوظيفة.");return;}
     if(t.indexOf("app_locked")>-1){
       window.APP_FORM={};window.APP_DIRTY=false;
       toast("خلصت المحاولات الثلاثة — كلّم المالك.");
@@ -3739,6 +3744,27 @@ async function submitDriverApp(){
     bad(t.indexOf("bad_nid")>-1?"الرقم القومي لازم 14 رقم.":(t.indexOf("not_driver")>-1?"الحساب ده مش مندوب.":"مش قادر أبعت الطلب، جرب تاني."));
   }
 }
+/* ---------- تقديم على الوظيفة من القائمة ---------- */
+function jobBodyHtml(app){
+  if(app&&app.status==="approved"){
+    return '<div class="card"><div style="font-weight:700;margin-bottom:6px">انت مندوب في خدمتك</div><div class="hint">طلبك مقبول، مش محتاج تقدم تاني. صفحة الطلبات بتظهر لك في التاب.</div></div>';
+  }
+  return driverGateHtml(app);
+}
+async function openJobForm(){
+  let app=null;
+  try{app=await srpc("my_driver_app",{});}catch(e){app=null;}
+  let ov=document.getElementById("jobView");
+  if(!ov){
+    ov=document.createElement("div");
+    ov.id="jobView";
+    ov.style.cssText="position:fixed;inset:0;z-index:9999;background:#f4f7f4;overflow:auto;padding:12px 10px 40px";
+    document.body.appendChild(ov);
+  }
+  ov.innerHTML='<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>تقديم على الوظيفة</b><button type="button" onclick="closeJobForm()">إغلاق ×</button></div>'+jobBodyHtml(app);
+  window.scrollTo(0,0);
+}
+function closeJobForm(){const o=document.getElementById("jobView");if(o)o.remove();}
 /* ---------- عهدة المندوب (شاشة المندوب) ---------- */
 async function paintDriverCustody(){
   const box=$("custBox"); if(!box)return;
@@ -3778,7 +3804,7 @@ function renderApps(){
   box.innerHTML=APPS.map(function(a){
     const chip=a.status==="approved"?'background:#e8f5ec;color:#0f6b46':(a.status==="rejected"?'background:#fdeaea;color:#a12020':'background:#fff4e5;color:#a05a00');
     return `<div class="card person">
-      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(appTriesAr(a))}</span></h3>
+      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(a.role==="employee"?"مندوب حالي":"عميل")}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(appTriesAr(a))}</span></h3>
       <p>${esc(a.phone||"")} · ${esc(a.nid||"")}</p>
       <p class="hint">اتبعت ${esc(tsAr(a.at))}${a.reason?(" · سبب الرفض: "+esc(a.reason)):""}</p>
       ${appHistHtml(a)}
