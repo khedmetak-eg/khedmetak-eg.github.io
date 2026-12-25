@@ -3669,6 +3669,10 @@ function driverFormHtml(app){
     <label>الموبايل</label><input id="appPhone" inputmode="tel" value="${esc((window.APP_FORM&&window.APP_FORM.appPhone)||a.phone||(sessUser().phone||""))}">
     <label>الرقم القومي (14 رقم)</label><input id="appNid" inputmode="numeric" maxlength="14" value="${esc((window.APP_FORM&&window.APP_FORM.appNid)||a.national_id||"")}">
     <label>العنوان</label><input id="appAddr" value="${esc((window.APP_FORM&&window.APP_FORM.appAddr)||a.address||"")}">
+    <label>وسيلة النقل</label>
+    <select id="appTransport">${["موتوسيكل","عربية","عجلة","مش معايا"].map(function(v){const cur=(window.APP_FORM&&window.APP_FORM.appTransport)||a.transport||"";return '<option value="'+esc(v)+'"'+(cur===v?" selected":"")+'>'+esc(v)+'</option>';}).join("")}</select>
+    <label>المؤهل الدراسي</label><input id="appEdu" value="${esc((window.APP_FORM&&window.APP_FORM.appEdu)||a.education||"")}">
+    <label>عن نفسك (الخبرة والقدرات)</label><textarea id="appAbout" style="min-height:90px">${esc((window.APP_FORM&&window.APP_FORM.appAbout)||a.about||"")}</textarea>
     <label>صورة البطاقة (وش)</label><input id="appFront" type="file" accept="image/*">
     <label>صورة البطاقة (ضهر)</label><input id="appBack" type="file" accept="image/*">
     <label>اسم شخص للطوارئ</label><input id="appEm" value="${esc((window.APP_FORM&&window.APP_FORM.appEm)||a.emergency_name||"")}">
@@ -3709,6 +3713,7 @@ function driverGateHtml(app){
 async function submitDriverApp(){
   const g=function(id){const e=$(id);return e&&e.value?e.value.trim():"";};
   const name=g("appName"),phone=g("appPhone"),nid=g("appNid"),addr=g("appAddr"),em=g("appEm"),eph=g("appEph");
+  const transport=g("appTransport"),edu=g("appEdu"),about=g("appAbout");
   const msg=$("appMsg");
   function bad(t){if(msg){msg.className="msg err";msg.style.display="block";msg.textContent=t;}toast(t);}
   if(name.split(/\s+/).filter(Boolean).length<3)return bad("اكتب الاسم ثلاثي كامل.");
@@ -3726,7 +3731,7 @@ async function submitDriverApp(){
     const front=await uploadDoc(uid+"/front-"+stamp+".jpg",f1);
     const back=await uploadDoc(uid+"/back-"+stamp+".jpg",f2);
     if(msg)msg.textContent="جاري إرسال الطلب...";
-    await srpc("driver_apply",{p:{name:name,phone:phone,nid:nid,address:addr,em_name:em,em_phone:eph,front:front,back:back}});
+    await srpc("driver_apply",{p:{name:name,phone:phone,nid:nid,address:addr,em_name:em,em_phone:eph,front:front,back:back,transport:transport,education:edu,about:about}});
     window.APP_FORM={};window.APP_DIRTY=false;window.APP_STATUS_SEEN="pending";
     toast("اتبعت طلبك، مستني الموافقة.");
     if(document.getElementById("jobView")){try{await openJobForm();}catch(e){}}
@@ -3807,6 +3812,7 @@ function renderApps(){
       <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(a.role==="employee"?"مندوب حالي":"عميل")}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(appTriesAr(a))}</span></h3>
       <p>${esc(a.phone||"")} · ${esc(a.nid||"")}</p>
       <p class="hint">اتبعت ${esc(tsAr(a.at))}${a.reason?(" · سبب الرفض: "+esc(a.reason)):""}</p>
+      <p class="hint">${esc(a.transport||"—")} · ${esc(a.education||"—")}${a.granted?(" · اتوظّف: "+esc(a.granted==="employee"?"مندوب":"مشرف")):""}</p>
       ${appHistHtml(a)}
       <div class="row"><button type="button" onclick="openApp('${esc(a.user_id)}')">افتح الطلب</button></div>
       ${(a.status==="rejected"&&curRole()==="owner")?`<div class="row" style="margin-top:6px"><button type="button" onclick="reopenApp('${esc(a.user_id)}')">افتح له محاولة تانية</button></div>`:""}
@@ -3831,6 +3837,11 @@ async function openApp(uid){
     </div>
     <div style="margin-top:10px">${f?('<img src="'+esc(f)+'" alt="وش البطاقة" style="width:100%;border-radius:10px;border:1px solid #e6ebe7">'):'<div class="hint">صورة الوش مش متاحة.</div>'}</div>
     <div style="margin-top:8px">${b?('<img src="'+esc(b)+'" alt="ضهر البطاقة" style="width:100%;border-radius:10px;border:1px solid #e6ebe7">'):'<div class="hint">صورة الضهر مش متاحة.</div>'}</div>
+    <div style="margin-top:8px;font-size:14px">وسيلة النقل: ${esc(a.transport||"—")} · المؤهل: ${esc(a.education||"—")}</div>
+    ${a.about?'<div class="hint" style="margin-top:4px">عن نفسه: '+esc(a.about)+'</div>':""}
+    ${a.granted?'<div class="hint" style="margin-top:4px;color:#0f6b46">اتوظّف على: '+esc(a.granted==="employee"?"مندوب":"مشرف / مراجع طلبات")+'</div>':""}
+    <label style="margin-top:10px">التوظيف على وظيفة</label>
+    <select id="role-${esc(uid)}"><option value="employee">مندوب</option><option value="admin">مشرف / مراجع طلبات</option></select>
     <label style="margin-top:10px">سبب الرفض (لو هترفض)</label>
     <input id="rj-${esc(uid)}" placeholder="اكتب السبب اللي المندوب هيشوفه">
     <div class="row" style="margin-top:8px">
@@ -3845,10 +3856,12 @@ async function decideApp(uid,ok){
   const reason=rj&&rj.value?rj.value.trim():"";
   if(!ok&&!reason){if(msg){msg.className="msg err";msg.style.display="block";msg.textContent="اكتب سبب الرفض الأول.";}return;}
   try{
-    await srpc("staff_driver_decide",{p_user:uid,p_ok:!!ok,p_reason:ok?null:reason});
+    const roleSel=$("role-"+uid);
+    const role=roleSel&&roleSel.value?roleSel.value:"employee";
+    await srpc("staff_driver_decide",{p_user:uid,p_ok:!!ok,p_reason:ok?null:reason,p_role:role});
     const a=(APPS||[]).find(function(x){return x.user_id===uid;})||{};
     try{await logSite(ok?"driver_approved":"driver_rejected",ok?"تمت الموافقة":reason,a.full_name||a.name||"");}catch(e){}
-    toast(ok?"اتوافق على الطلب — صفحة الطلبات فتحت له.":"اترفض الطلب.");
+    toast(ok?(role==="employee"?"اتوافق — بقى مندوب.":"اتوافق — بقى مشرف."):"اترفض الطلب.");
     await loadApps();
   }catch(e){
     if(msg){msg.className="msg err";msg.style.display="block";msg.textContent="مش قادر أسجل القرار، جرب تاني.";}
