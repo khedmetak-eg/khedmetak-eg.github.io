@@ -2305,6 +2305,9 @@ async function renderDriverOrders(quiet){
   let app=null,gateReady=false;
   try{app=await srpc("my_driver_app",{});gateReady=true;}catch(e){gateReady=false;}
   if(gateReady&&(!app||app.status!=="approved")){
+    const st=app?app.status:"none";
+    if(window.APP_DIRTY&&window.APP_STATUS_SEEN===st)return;
+    window.APP_STATUS_SEEN=st;
     box.innerHTML=driverGateHtml(app);
     return;
   }
@@ -3606,6 +3609,21 @@ function askDelRating(code){
 <script>
 /* ===== طلبات التوظيف + العهدة + عمولة المنطقة ===== */
 let MYAPP=null,MYID=null,APPS=null,CUST_DAY=null;
+window.APP_FORM=window.APP_FORM||{};window.APP_DIRTY=false;window.APP_STATUS_SEEN=null;
+document.addEventListener("input",function(e){
+  const t=e.target;
+  if(!t||!t.id||t.id.indexOf("app")!==0)return;
+  if(t.type==="file")return;
+  window.APP_FORM[t.id]=t.value;
+  window.APP_DIRTY=true;
+});
+document.addEventListener("change",function(e){
+  const t=e.target;
+  if(!t||!t.id||t.id.indexOf("app")!==0)return;
+  if(t.type==="file"){window.APP_DIRTY=true;return;}
+  window.APP_FORM[t.id]=t.value;
+  window.APP_DIRTY=true;
+});
 async function myUid(){
   if(MYID)return MYID;
   try{const m=await srpc("me",{});MYID=(m&&m.id)||null;}catch(e){}
@@ -3636,14 +3654,14 @@ function driverFormHtml(app){
   return `<div class="card">
     <div style="font-weight:700;margin-bottom:6px">لازم تكمّل بياناتك الأول</div>
     <div class="hint">صفحة الطلبات مقفولة لحد ما تتم الموافقة على بياناتك. اكتب الاسم ثلاثي، والرقم القومي 14 رقم، وارفع صور البطاقة (وش وضهر).</div>
-    <label style="margin-top:8px">الاسم ثلاثي</label><input id="appName" value="${esc(a.full_name||"")}">
-    <label>الموبايل</label><input id="appPhone" inputmode="tel" value="${esc(a.phone||(sessUser().phone||""))}">
-    <label>الرقم القومي (14 رقم)</label><input id="appNid" inputmode="numeric" maxlength="14" value="${esc(a.national_id||"")}">
-    <label>العنوان</label><input id="appAddr" value="${esc(a.address||"")}">
+    <label style="margin-top:8px">الاسم ثلاثي</label><input id="appName" value="${esc((window.APP_FORM&&window.APP_FORM.appName)||a.full_name||"")}">
+    <label>الموبايل</label><input id="appPhone" inputmode="tel" value="${esc((window.APP_FORM&&window.APP_FORM.appPhone)||a.phone||(sessUser().phone||""))}">
+    <label>الرقم القومي (14 رقم)</label><input id="appNid" inputmode="numeric" maxlength="14" value="${esc((window.APP_FORM&&window.APP_FORM.appNid)||a.national_id||"")}">
+    <label>العنوان</label><input id="appAddr" value="${esc((window.APP_FORM&&window.APP_FORM.appAddr)||a.address||"")}">
     <label>صورة البطاقة (وش)</label><input id="appFront" type="file" accept="image/*">
     <label>صورة البطاقة (ضهر)</label><input id="appBack" type="file" accept="image/*">
-    <label>اسم شخص للطوارئ</label><input id="appEm" value="${esc(a.emergency_name||"")}">
-    <label>رقم الطوارئ</label><input id="appEph" inputmode="tel" value="${esc(a.emergency_phone||"")}">
+    <label>اسم شخص للطوارئ</label><input id="appEm" value="${esc((window.APP_FORM&&window.APP_FORM.appEm)||a.emergency_name||"")}">
+    <label>رقم الطوارئ</label><input id="appEph" inputmode="tel" value="${esc((window.APP_FORM&&window.APP_FORM.appEph)||a.emergency_phone||"")}">
     <button class="primary" type="button" onclick="submitDriverApp()">ابعت الطلب</button>
     <div class="msg" id="appMsg"></div>
   </div>`;
@@ -3687,6 +3705,7 @@ async function submitDriverApp(){
     const back=await uploadDoc(uid+"/back-"+stamp+".jpg",f2);
     if(msg)msg.textContent="جاري إرسال الطلب...";
     await srpc("driver_apply",{p:{name:name,phone:phone,nid:nid,address:addr,em_name:em,em_phone:eph,front:front,back:back}});
+    window.APP_FORM={};window.APP_DIRTY=false;window.APP_STATUS_SEEN="pending";
     toast("اتبعت طلبك، مستني الموافقة.");
     await renderDriverOrders(true);
   }catch(e){
