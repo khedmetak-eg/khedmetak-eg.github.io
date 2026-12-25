@@ -2302,9 +2302,9 @@ async function renderDriverOrders(quiet){
   const box=$("driverList");
   if(!box)return;
   if(!quiet)box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
-  let app=null;
-  try{app=await srpc("my_driver_app",{});}catch(e){app=null;}
-  if(!app||app.status!=="approved"){
+  let app=null,gateReady=false;
+  try{app=await srpc("my_driver_app",{});gateReady=true;}catch(e){gateReady=false;}
+  if(gateReady&&(!app||app.status!=="approved")){
     box.innerHTML=driverGateHtml(app);
     return;
   }
