@@ -231,6 +231,38 @@ main{max-width:640px;padding:16px 14px calc(28px + env(safe-area-inset-bottom));
 .stile:active{transform:scale(.96)}
 .stile .si{font-size:21px;line-height:1}
 .stile .sl{font-size:11.5px;font-weight:800;text-align:center;line-height:1.25}
+.quickRow{display:flex;gap:8px;margin-bottom:12px}
+.quickRow input{flex:1 1 auto;min-width:0;min-height:46px;padding:12px 14px;border-radius:15px;border:0;
+  background:#F5F8FA;font-size:13px;font-family:inherit;color:var(--ink)}
+.quickRow button{border:0;border-radius:15px;padding:0 13px;font-size:12.5px;font-weight:800;font-family:inherit;
+  background:var(--brand);color:#fff;white-space:nowrap;min-height:46px}
+.quickRow button.ghost{background:#F5F8FA;color:var(--ink2)}
+.blockHead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:11px}
+.blockHead b{font-size:15px;font-weight:800;color:var(--ink)}
+.blockHead span{font-size:11.5px;font-weight:800;color:var(--muted)}
+.blockHead .bigTotal{font-size:22px;font-weight:800;color:var(--ink)}
+.miniGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.mini{background:#F8FAFB;border-radius:14px;padding:11px 12px}
+.mini .mn{font-size:19px;font-weight:800;color:var(--ink);line-height:1.15}
+.mini .ml{font-size:11px;font-weight:700;color:var(--muted);margin-top:3px}
+.ledRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;
+  border-bottom:1px solid var(--line);font-size:13.5px}
+.ledRow:last-child{border-bottom:0}
+.ledRow .ln{font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ledRow .ls{font-size:11px;font-weight:700;color:var(--muted);margin-top:2px}
+.ledRow .amt{font-weight:800;color:var(--ink);white-space:nowrap}
+.ledRow .amt.credit{color:#0E7A4A}
+.ledRow .amt.neg{color:#B3261E}
+.waitRow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;
+  border-bottom:1px solid var(--line);font-size:13.5px}
+.waitRow:last-child{border-bottom:0}
+.waitRow .wl{font-weight:700;color:var(--ink2)}
+.waitRow .wn{font-weight:800;color:var(--ink2)}
+.waitRow .wn.hot{color:#B3261E}
+.ordChip{display:inline-flex;align-items:center;gap:8px;background:var(--brandTint);color:var(--brandDeep);
+  border-radius:999px;padding:8px 13px;font-size:12px;font-weight:800;margin-bottom:10px}
+.ordChip button{border:0;background:transparent;color:inherit;font-size:15px;font-weight:800;padding:0;
+  font-family:inherit;line-height:1}
 
 /* كروت */
 .card{background:var(--surface);border:0;border-radius:var(--rL);padding:18px;margin-bottom:14px;box-shadow:var(--sh1)}
@@ -448,7 +480,24 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
     </div>
 
     <div id="subHome">
+      <div class="quickRow">
+        <input id="homeSearch" placeholder="رقم الأوردر أو الموبايل" onkeydown="if(event.key==='Enter')homeSearchGo()">
+        <button type="button" class="ghost" onclick="homeSearchGo()">دور</button>
+        <button type="button" onclick="homeNewOrder()">+ أوردر جديد</button>
+      </div>
       <div class="homeGrid2" id="homeOrders"></div>
+      <div class="card" style="padding:16px 14px 14px">
+        <div class="blockHead"><b>النهاردة</b><span id="homeTodayDay"></span></div>
+        <div class="miniGrid" id="homeToday"></div>
+      </div>
+      <div class="card" style="padding:16px 14px 14px">
+        <div class="blockHead"><b>كاش مع المندوبين</b><span class="bigTotal" id="homeCustodyTotal">—</span></div>
+        <div id="homeCustody"></div>
+      </div>
+      <div class="card" style="padding:16px 14px 14px">
+        <div class="blockHead"><b>مستني منك</b><span id="homeWaitHint"></span></div>
+        <div id="homeWait"></div>
+      </div>
       <div class="card" style="padding:16px 12px 14px;cursor:pointer" onclick="showSub('customers')">
         <div class="accHead"><b>الحسابات</b><span>كل الحسابات ›</span></div>
         <div class="accGrid" id="homeAcc"></div>
@@ -458,6 +507,7 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
     </div>
 
     <div id="subOrders" style="display:none">
+      <div class="ordChip" id="ordSearchChip" style="display:none">بحث: <b id="ordSearchQ"></b><button type="button" onclick="clearOrderSearch()">×</button></div>
       <div class="card">
         <label>فلتر الحالة</label>
         <select id="statusFilter">
@@ -2584,10 +2634,12 @@ async function renderStaffOrders(){
     await loadEmployees();
     STAFF_ROWS=all||[];
     try{await loadTrack(all||[]);}catch(e){}
-    const rows=all.filter(function(o){return orderMatches(o,FILTER);});
+    const rows=all.filter(function(o){return orderMatches(o,FILTER)&&orderMatchesQ(o,ORDQ);});
     $("ordersCount").textContent="الظاهر: "+rows.length+" من "+all.length;
+    const chip=$("ordSearchChip");
+    if(chip){chip.style.display=ORDQ?"inline-flex":"none";if(ORDQ)$("ordSearchQ").textContent=ORDQ;}
     renderComplaints();
-    box.innerHTML=rows.length?rows.map(staffCard).join(""):'<div class="card"><div class="hint">مفيش طلبات في الفلتر ده.</div></div>';
+    box.innerHTML=rows.length?rows.map(staffCard).join(""):('<div class="card"><div class="hint">'+(ORDQ?"مفيش طلب بالرقم أو الموبايل ده.":"مفيش طلبات في الفلتر ده.")+'</div></div>');
   }catch(e){
     if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();return;}
     box.innerHTML='<div class="card"><div class="msg err" style="display:block">مش قادر أجيب الطلبات، جرب تاني.</div></div>';
@@ -3500,12 +3552,85 @@ function openOrdersFilter(f){
   const sel=$("statusFilter");if(sel)sel.value=FILTER;
   showSub("orders");
 }
+let ORDQ="";
+let CUSTC={at:0,data:null};
+function homeNewOrder(){
+  showTab("order");
+  const target=$("orderCard")&&$("orderCard").style.display!=="none"?$("orderCard"):$("authCard");
+  setTimeout(function(){
+    try{if(target)target.scrollIntoView({behavior:"smooth",block:"start"});}catch(e){}
+    if($("details")){try{$("details").focus();}catch(e){}}
+  },250);
+}
+function homeSearchGo(){
+  const q=($("homeSearch")&&$("homeSearch").value?$("homeSearch").value:"").trim();
+  if(!q){toast("اكتب رقم الأوردر أو الموبايل.");return;}
+  ORDQ=q;
+  showSub("orders");
+}
+function clearOrderSearch(){
+  ORDQ="";
+  const i=$("homeSearch");if(i)i.value="";
+  const chip=$("ordSearchChip");if(chip)chip.style.display="none";
+  renderStaffOrders();
+}
+function orderMatchesQ(o,q){
+  if(!q)return true;
+  const raw=String(q).toLowerCase();
+  const code=String(o.code||"").toLowerCase();
+  if(code.indexOf(raw)>-1)return true;
+  const qd=String(q).replace(/\D/g,"");
+  if(qd.length>=3){
+    const ph=String(o.phone||"").replace(/\D/g,"");
+    const ld=String(o.landline||"").replace(/\D/g,"");
+    if(ph.indexOf(qd)>-1||ld.indexOf(qd)>-1)return true;
+    if(ph.indexOf(qd.replace(/^20/,"0"))>-1)return true;
+  }
+  return String(o.customer_name||"").indexOf(String(q).trim())>-1;
+}
+function miniCell(value,label){
+  return '<div class="mini"><div class="mn">'+value+'</div><div class="ml">'+label+'</div></div>';
+}
+function ledRow(name,sub,amount){
+  const cls=amount>0?"":(amount<0?"neg":"credit");
+  const txt=amount===0?"مظبوط":money(amount);
+  return '<div class="ledRow"><div style="min-width:0"><div class="ln">'+esc(name)+'</div>'+
+    (sub?'<div class="ls">'+esc(sub)+'</div>':"")+'</div>'+
+    '<div class="amt '+cls+'">'+esc(txt)+'</div></div>';
+}
+function waitRow(label,count,hot){
+  return '<div class="waitRow" onclick="showSub(\'employees\')">'+
+    '<div class="wl">'+esc(label)+'</div>'+
+    '<div class="wn'+(hot?" hot":"")+'">'+esc(String(count))+'</div></div>';
+}
+async function custodyForDrivers(emps){
+  const now=Date.now();
+  if(CUSTC.data&&now-CUSTC.at<60000)return CUSTC.data;
+  const day=cairoToday();
+  const out=[];
+  for(let i=0;i<emps.length;i++){
+    const d=emps[i];
+    let row=null,calc=null;
+    try{row=await srpc("custody_get",{p_driver:d.id,p_day:day});}catch(e){row=null;}
+    if(row){
+      try{calc=await srpc("custody_calc",{p_driver:d.id,p_day:day});}catch(e){calc=null;}
+      const co=Number(row.cash_out||0),ci=Number(row.cash_in||0),back=Number(row.handed_back||0);
+      const comm=Number((calc&&calc.commission)||0);
+      out.push({id:d.id,name:d.name||d.phone||"",amount:(ci-co-comm)-back,src:"عهدة اليوم "+day,ledger:true});
+    }else{
+      out.push({id:d.id,name:d.name||d.phone||"",amount:null,src:"",ledger:false});
+    }
+  }
+  CUSTC={at:now,data:out};
+  return out;
+}
 async function renderHome(quiet){
   if(!isStaff())return;
   const box=$("homeOrders");if(!box)return;
   if(!quiet)box.innerHTML='<div class="hcard" style="grid-column:1/-1;align-items:center;justify-content:center"><span class="hlab">جاري التحميل...</span></div>';
+  let all=[];
   try{
-    const all=await srpc("staff_orders",{})||[];
+    all=await srpc("staff_orders",{})||[];
     STAFF_ROWS=all;
     let delivered=0,delivering=0,unassigned=0,heldrej=0;
     all.forEach(function(o){
@@ -3523,25 +3648,95 @@ async function renderHome(quiet){
     if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();return;}
     box.innerHTML='<div class="hcard" style="grid-column:1/-1"><span class="hlab" style="color:#B3261E">مش قادر أجيب أرقام الطلبات، جرب تاني.</span></div>';
   }
+
+  /* النهاردة */
+  try{
+    const today=cairoToday();
+    let tAll=0,tDel=0,tFees=0,tCash=0;
+    (all||[]).forEach(function(o){
+      if(cairoDayOf(o.created_at)!==today)return;
+      tAll++;
+      if(o.status==="delivered"){tDel++;tFees+=Number(o.delivery_fee||0);tCash+=Number(o.cash_collected||0);}
+    });
+    const dayEl=$("homeTodayDay");
+    if(dayEl)dayEl.textContent=new Date().toLocaleDateString("ar-EG",{weekday:"long",day:"numeric",month:"long"});
+    const tb=$("homeToday");
+    if(tb)tb.innerHTML=miniCell(tAll,"أوردرات النهاردة")+miniCell(tDel,"اتسلّم النهاردة")+
+      miniCell(money(tFees),"إيراد التوصيل")+miniCell(money(tCash),"كاش متحصّل");
+  }catch(e){}
+
+  /* accounts (also gives us the drivers list) */
+  let emps=[];
   try{
     const isO=(curRole()==="owner");
     const res=await Promise.all([srpc("staff_list",{p_role:"customer"}),srpc("staff_list",{p_role:"employee"}),srpc("staff_list",{p_role:"admin"})]);
     const cs=(res[0]||[]).filter(function(p){return isO||!isServiceProfile(p);});
-    const em=res[1]||[],ad=res[2]||[];
+    emps=res[1]||[];
+    const ad=res[2]||[];
     let owners=null;
     try{const ol=await srpc("owners_list",{});if(Array.isArray(ol))owners=ol.length;}catch(e){owners=null;}
     let cells='<div><div class="an">'+cs.length+'</div><div class="al">عملاء</div></div>'+
-      '<div><div class="an">'+em.length+'</div><div class="al">مندوبين</div></div>'+
+      '<div><div class="an">'+emps.length+'</div><div class="al">مندوبين</div></div>'+
       '<div><div class="an">'+ad.length+'</div><div class="al">أدمن</div></div>';
     if(owners===null){
-      cells='<div><div class="an">'+(cs.length+em.length+ad.length)+'</div><div class="al">الإجمالي</div></div>'+cells;
+      cells='<div><div class="an">'+(cs.length+emps.length+ad.length)+'</div><div class="al">الإجمالي</div></div>'+cells;
     }else{
-      cells='<div><div class="an">'+(cs.length+em.length+ad.length+owners)+'</div><div class="al">الإجمالي</div></div>'+cells+
+      cells='<div><div class="an">'+(cs.length+emps.length+ad.length+owners)+'</div><div class="al">الإجمالي</div></div>'+cells+
         '<div><div class="an">'+owners+'</div><div class="al">ملاك</div></div>';
     }
     const accBox=$("homeAcc");
     if(accBox){accBox.innerHTML=cells;accBox.style.gridTemplateColumns="repeat("+(owners===null?4:5)+",1fr)";}
   }catch(e){}
+
+  /* كاش مع المندوبين */
+  try{
+    const unhanded={};
+    (all||[]).forEach(function(o){
+      if(o.status!=="delivered"||o.cash_handed_at)return;
+      const k=String(o.assigned_to||"");
+      const c=Number(o.cash_collected||0);
+      if(!k||!c)return;
+      unhanded[k]=(unhanded[k]||0)+c;
+    });
+    let rows=[];
+    try{rows=await custodyForDrivers(emps||[]);}catch(e){rows=[];}
+    const list=(rows||[]).map(function(r){
+      if(r.amount===null){
+        const v=Number(unhanded[String(r.id)]||0);
+        return {name:r.name,amount:v,src:"كاش من أوردرات لسه ما اتسلّمش"};
+      }
+      return {name:r.name,amount:Number(r.amount||0),src:r.src};
+    });
+    const total=list.reduce(function(a,b){return a+Number(b.amount||0);},0);
+    const tot=$("homeCustodyTotal");if(tot)tot.textContent=money(total);
+    const cb=$("homeCustody");
+    if(cb){
+      const shown=list.filter(function(x){return Math.abs(Number(x.amount||0))>0.001;});
+      cb.innerHTML=shown.length?shown.sort(function(a,b){return b.amount-a.amount;}).slice(0,8).map(function(x){
+        return ledRow(x.name,x.src,x.amount);
+      }).join(""):'<div class="hint">مفيش كاش مسجل مع المندوبين دلوقتي.</div>';
+    }
+  }catch(e){}
+
+  /* مستني منك */
+  try{
+    let apps=[];
+    try{apps=await srpc("staff_driver_apps",{})||[];}catch(e){apps=[];}
+    const pend=apps.filter(function(a){return a.status==="pending";}).length;
+    const locked=apps.filter(function(a){return a.status==="rejected"&&appTries(a)>=3;}).length;
+    const wb=$("homeWait");
+    if(wb){
+      if(!pend&&!locked){
+        wb.innerHTML='<div class="hint">مفيش حاجة مستنية منك دلوقتي.</div>';
+      }else{
+        wb.innerHTML=waitRow("طلبات توظيف مستنية رد",pend,pend>0)+
+          waitRow("مندوبين اتقفلوا بعد ٣ رفض",locked,locked>0);
+      }
+    }
+    const wh=$("homeWaitHint");if(wh)wh.textContent=(pend||locked)?"افتح الموظفين ›":"";
+  }catch(e){}
+
+  /* shortcuts */
   const own=(curRole()==="owner");
   const tiles=[["🧾","الطلبات","showSub('orders')"],["🛵","المندوبين","showSub('staff')"],["👔","الموظفين","showSub('employees')"],["👥","الحسابات","showSub('customers')"],["📊","التقارير","showSub('reports')"],["📜","السجل","showSub('log')"]];
   if(own)tiles.push(["🎟️","الكوبونات","openSettingsCard('couponCard')"]);
@@ -3554,7 +3749,6 @@ async function renderHome(quiet){
   const stamp=$("homeStamp");
   if(stamp)stamp.textContent="آخر تحديث "+new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})+" · بيتحدّث لوحده";
 }
-
 /* ---------- boot ---------- */
 function logVisit(){
   try{
