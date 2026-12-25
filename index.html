@@ -3649,8 +3649,8 @@ async function signedUrl(path,secs){
   }catch(e){return "";}
 }
 function appStatusAr(s){return {pending:"تحت المراجعة",approved:"مقبول",rejected:"مرفوض"}[s]||"لسه مقدمش";}
-function appTries(a){return Number((a&&a.attempts)||1);}
-function appTriesAr(a){return "محاولة "+appTries(a)+" من ٣";}
+function appTries(a){return Math.max(1,Number((a&&a.attempts)||1));}
+function appTriesAr(a){return "محاولة "+(appTries(a)).toLocaleString("ar-EG")+" من ٣";}
 function appHistHtml(a){
   const h=(a&&a.history)||[];
   if(!h.length)return "";
