@@ -2334,26 +2334,29 @@ function cairoDay(v){
 function driverSummaryCard(rows,stats){
   const today=cairoDay(new Date());
   const month=today.slice(0,7);
-  const commission=Number((PROFILE&&PROFILE.commission)||0);
-  let dToday=0,dMonth=0,cashToday=0,cashHanded=0;
+  const areaComm=function(o){
+    const a=(AREAS||[]).find(function(x){return (x.name||"").trim()===(o.area||"").trim();});
+    return Number((a&&a.commission)||0);
+  };
+  let dToday=0,dMonth=0,cashToday=0,cashHanded=0,earnToday=0,earnMonth=0;
   rows.forEach(function(o){
     if(o.status!=="delivered")return;
     const d=cairoDay(o.created_at);
-    if(d===today)dToday++;
-    if(d.slice(0,7)===month)dMonth++;
+    const c=areaComm(o);
+    if(d===today){dToday++;earnToday+=c;}
+    if(d.slice(0,7)===month){dMonth++;earnMonth+=c;}
     const cash=Number(o.cash_collected||0);
     if(d===today)cashToday+=cash;
     if(o.cash_handed_at)cashHanded+=cash;
   });
   const cashInHand=Math.max(0,cashToday-cashHanded);
-  const earnToday=dToday*commission, earnMonth=dMonth*commission;
   const avg=stats?Number(stats.avg_stars||0):0;
   const ratings=stats?Number(stats.ratings||0):0;
   const starsLine='<div class="stat"><span>تقييم العملاء'+(ratings?" ("+ratings+" تقييم)":"")+'</span><b>'+(ratings?("★ "+avg.toFixed(1)):"لسه مفيش تقييم")+'</b></div>';
   return `<div class="card">
     <div style="font-weight:700;margin-bottom:6px">ملخص النهارده</div>
     <div class="stat"><span>توصيلات النهارده</span><b>${dToday}</b></div>
-    <div class="stat"><span>عمولتك النهارده (${commission} ج.م لكل توصيل)</span><b>${earnToday} ج.م</b></div>
+    <div class="stat"><span>عمولتك النهارده (حسب المنطقة)</span><b>${earnToday} ج.م</b></div>
     <div class="stat"><span>توصيلات الشهر</span><b>${dMonth}</b></div>
     <div class="stat"><span>عمولتك في الشهر</span><b>${earnMonth} ج.م</b></div>
     ${starsLine}
