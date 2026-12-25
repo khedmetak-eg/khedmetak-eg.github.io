@@ -3649,10 +3649,19 @@ async function signedUrl(path,secs){
   }catch(e){return "";}
 }
 function appStatusAr(s){return {pending:"تحت المراجعة",approved:"مقبول",rejected:"مرفوض"}[s]||"لسه مقدمش";}
+function appTries(a){return Number((a&&a.attempts)||1);}
+function appTriesAr(a){return "محاولة "+appTries(a)+" من ٣";}
+function appHistHtml(a){
+  const h=(a&&a.history)||[];
+  if(!h.length)return "";
+  return '<div class="hint" style="margin-top:6px">سجل المحاولات:</div>'+h.map(function(x){
+    return '<div class="hint">· '+esc(tsAr(x.at||""))+(x.reason?(" — "+esc(x.reason)):"")+'</div>';
+  }).join("");
+}
 function driverFormHtml(app){
   const a=app||{};
   return `<div class="card">
-    <div style="font-weight:700;margin-bottom:6px">لازم تكمّل بياناتك الأول</div>
+    <div style="font-weight:700;margin-bottom:6px">لازم تكمّل بياناتك الأول <span class="badge" style="background:#fff4e5;color:#a05a00">${esc(appTriesAr(a))}</span></div>
     <div class="hint">صفحة الطلبات مقفولة لحد ما تتم الموافقة على بياناتك. اكتب الاسم ثلاثي، والرقم القومي 14 رقم، وارفع صور البطاقة (وش وضهر).</div>
     <label style="margin-top:8px">الاسم ثلاثي</label><input id="appName" value="${esc((window.APP_FORM&&window.APP_FORM.appName)||a.full_name||"")}">
     <label>الموبايل</label><input id="appPhone" inputmode="tel" value="${esc((window.APP_FORM&&window.APP_FORM.appPhone)||a.phone||(sessUser().phone||""))}">
@@ -3669,17 +3678,28 @@ function driverFormHtml(app){
 function driverGateHtml(app){
   if(app&&app.status==="pending"){
     return `<div class="card">
-      <div style="font-weight:700;margin-bottom:6px">طلبك تحت المراجعة</div>
+      <div style="font-weight:700;margin-bottom:6px">طلبك تحت المراجعة <span class="badge" style="background:#fff4e5;color:#a05a00">${esc(appTriesAr(app))}</span></div>
       <div class="hint">استلمنا بياناتك وبنراجعها. صفحة الطلبات هتفتح لوحدها أول ما تتم الموافقة.</div>
       <div style="margin-top:10px;font-size:14px">الاسم: ${esc(app.full_name||"")}<br>الرقم القومي: ${esc(app.national_id||"")}<br>الموبايل: ${esc(app.phone||"")}</div>
       <div class="hint" style="margin-top:6px">اتبعت ${esc(tsAr(app.created_at))}</div>
+      ${appHistHtml(app)}
+    </div>`;
+  }
+  if(app&&app.status==="rejected"&&appTries(app)>=3){
+    return `<div class="card" style="border-color:#f3c9c9;background:#fdf3f3">
+      <div style="font-weight:700;margin-bottom:6px;color:#a12020">خلصت المحاولات الثلاثة</div>
+      <div style="font-size:14px">آخر سبب للرفض: ${esc(app.reason||"مش محدد")}</div>
+      <div class="hint">مش هتقدر تبعت تاني لوحدك. كلّم المالك عشان يفتحلك محاولة جديدة، وصفحة الطلبات هتفضل مقفولة لحد الموافقة.</div>
+      ${appHistHtml(app)}
+      ${supportLink()}
     </div>`;
   }
   if(app&&app.status==="rejected"){
     return `<div class="card" style="border-color:#f3c9c9;background:#fdf3f3">
-      <div style="font-weight:700;margin-bottom:6px;color:#a12020">طلبك اترفض</div>
+      <div style="font-weight:700;margin-bottom:6px;color:#a12020">طلبك اترفض <span class="badge" style="background:#fff4e5;color:#a05a00">${esc(appTriesAr(app))}</span></div>
       <div style="font-size:14px">السبب: ${esc(app.reason||"مش محدد")}</div>
-      <div class="hint">صحّح البيانات وابعت تاني، أو كلّم الدعم.</div>
+      <div class="hint">صحّح البيانات وابعت تاني — فاضل لك ${esc(Math.max(0,3-appTries(app)))} محاولة.</div>
+      ${appHistHtml(app)}
     </div>`+driverFormHtml(app);
   }
   return driverFormHtml(app);
@@ -3710,6 +3730,12 @@ async function submitDriverApp(){
     await renderDriverOrders(true);
   }catch(e){
     const t=String(e);
+    if(t.indexOf("app_locked")>-1){
+      window.APP_FORM={};window.APP_DIRTY=false;
+      toast("خلصت المحاولات الثلاثة — كلّم المالك.");
+      await renderDriverOrders(true);
+      return;
+    }
     bad(t.indexOf("bad_nid")>-1?"الرقم القومي لازم 14 رقم.":(t.indexOf("not_driver")>-1?"الحساب ده مش مندوب.":"مش قادر أبعت الطلب، جرب تاني."));
   }
 }
@@ -3752,10 +3778,12 @@ function renderApps(){
   box.innerHTML=APPS.map(function(a){
     const chip=a.status==="approved"?'background:#e8f5ec;color:#0f6b46':(a.status==="rejected"?'background:#fdeaea;color:#a12020':'background:#fff4e5;color:#a05a00');
     return `<div class="card person">
-      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span></h3>
+      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(appTriesAr(a))}</span></h3>
       <p>${esc(a.phone||"")} · ${esc(a.nid||"")}</p>
       <p class="hint">اتبعت ${esc(tsAr(a.at))}${a.reason?(" · سبب الرفض: "+esc(a.reason)):""}</p>
+      ${appHistHtml(a)}
       <div class="row"><button type="button" onclick="openApp('${esc(a.user_id)}')">افتح الطلب</button></div>
+      ${a.status==="rejected"?`<div class="row" style="margin-top:6px"><button type="button" onclick="reopenApp('${esc(a.user_id)}')">افتح له محاولة تانية</button></div>`:""}
       <div id="appbox-${esc(a.user_id)}"></div>
     </div>`;
   }).join("");
@@ -3798,6 +3826,15 @@ async function decideApp(uid,ok){
   }catch(e){
     if(msg){msg.className="msg err";msg.style.display="block";msg.textContent="مش قادر أسجل القرار، جرب تاني.";}
   }
+}
+async function reopenApp(uid){
+  try{
+    await srpc("staff_driver_reopen",{p_user:uid});
+    const a=(APPS||[]).find(function(x){return x.user_id===uid;})||{};
+    try{await logSite("driver_reopened","محاولة جديدة",a.full_name||a.name||"");}catch(e){}
+    toast("فتحت له محاولة جديدة.");
+    await loadApps();
+  }catch(e){toast("مش قادر أفتح محاولة، جرب تاني.");}
 }
 /* ---------- عهدة المندوبين (لوحة الإدارة) ---------- */
 async function fillCustodyDrivers(){
