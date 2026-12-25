@@ -188,19 +188,50 @@ header h1{font-size:20px;font-weight:800;margin:0;letter-spacing:.2px}
   padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.28)}
 #who #drawerBtn{width:40px;height:40px;min-width:40px;font-size:19px;border-radius:13px;background:#fff;color:#F2600F;border:0;font-weight:800}
 /* شريط سفلي */
-nav{position:fixed;left:0;right:0;bottom:0;top:auto;display:flex;gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
-  background:rgba(255,255,255,.98);border:0;box-shadow:0 -10px 30px rgba(28,33,38,.10);z-index:30;overflow-x:auto;scrollbar-width:none}
+nav{position:sticky;left:auto;right:auto;bottom:auto;top:0;display:flex;gap:4px;padding:8px 10px;
+  background:rgba(255,255,255,.98);border:0;box-shadow:0 8px 24px rgba(28,33,38,.10);z-index:30;overflow-x:auto;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 nav button{flex:1;min-width:82px;padding:10px 8px;border-radius:16px;border:0;background:transparent;
   color:#8B98A1;font-size:12.5px;font-weight:800;transition:background .15s,color .15s,transform .1s}
 nav button:active{transform:scale(.96)}
 nav button.on{background:var(--brandTint);color:var(--brand)}
-main{max-width:640px;padding:16px 14px calc(104px + env(safe-area-inset-bottom));margin:0 auto}
+main{max-width:640px;padding:16px 14px calc(28px + env(safe-area-inset-bottom));margin:0 auto}
 @media(min-width:761px){
   header{border-radius:0 0 30px 30px}
   nav{position:sticky;top:0;left:auto;right:auto;bottom:auto;padding:10px 14px;box-shadow:0 6px 20px rgba(28,33,38,.07)}
   main{padding-bottom:48px}
 }
+/* ===== لوحة الأدمن: الرئيسية ===== */
+.panelHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 12px;min-height:40px}
+.panelHead b{font-size:19px;font-weight:800;color:var(--ink)}
+.panelHead button{border:0;background:#F5F8FA;border-radius:13px;padding:10px 14px;font-size:12.5px;
+  font-weight:800;color:var(--ink2);font-family:inherit;align-items:center;gap:5px}
+.homeGrid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.homeGrid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.hcard{background:var(--surface);border:0;border-radius:20px;box-shadow:var(--sh1);padding:15px 15px 13px;
+  text-align:start;font-family:inherit;display:flex;flex-direction:column;justify-content:space-between;
+  gap:8px;width:100%;min-height:92px;color:var(--ink)}
+.hcard:active{transform:scale(.975)}
+.hcard .hnum{font-size:28px;font-weight:800;line-height:1;letter-spacing:-.6px;color:var(--ink)}
+.hcard .hlab{font-size:12px;font-weight:800;color:var(--muted);line-height:1.35;display:flex;align-items:center;gap:6px}
+.hcard .hdot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.t-del .hnum{color:#0E7A4A}.t-del .hdot{background:#0E7A4A}
+.t-way .hnum{color:#5B3FB0}.t-way .hdot{background:#5B3FB0}
+.t-new .hnum{color:#B4540F}.t-new .hdot{background:#B4540F}
+.t-bad .hnum{color:#B3261E}.t-bad .hdot{background:#B3261E}
+.accHead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.accHead b{font-size:15px;font-weight:800;color:var(--ink)}
+.accHead span{font-size:11.5px;font-weight:800;color:var(--brand)}
+.accGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;text-align:center}
+.accGrid .an{font-size:20px;font-weight:800;color:var(--ink);line-height:1.2}
+.accGrid .al{font-size:10.5px;font-weight:700;color:var(--muted);margin-top:4px}
+.accGrid>div+div{border-inline-start:1px solid var(--line)}
+.stile{background:var(--surface);border:0;border-radius:18px;box-shadow:var(--sh1);padding:14px 6px 12px;
+  font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;color:var(--ink2)}
+.stile:active{transform:scale(.96)}
+.stile .si{font-size:21px;line-height:1}
+.stile .sl{font-size:11.5px;font-weight:800;text-align:center;line-height:1.25}
+
 /* كروت */
 .card{background:var(--surface);border:0;border-radius:var(--rL);padding:18px;margin-bottom:14px;box-shadow:var(--sh1)}
 .card>div[style*="font-weight:700"]{font-size:15.5px;color:var(--ink)}
@@ -295,6 +326,12 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
   <div class="heroTop"><span class="brandMark" aria-hidden="true">خ</span><h1>خدمتك</h1><div id="who"><span id="whoName"></span><button id="drawerBtn" onclick="openDrawer()" aria-label="القائمة">☰</button><button id="logoutBtn" style="display:none">خروج</button></div></div>
   <div class="heroText"><div class="heroTitle">عايز إيه النهاردة؟</div><div class="heroSub">خدماتك وطلباتك لحد باب البيت</div></div>
 </header>
+<nav>
+  <button id="tabOrder" class="on">اطلب أوردر</button>
+  <button id="tabMine">أوردراتي</button>
+  <button id="tabDriver">الطلبات</button>
+  <button id="tabStaff">بنل أدمن</button>
+</nav>
 <div class="drawerMask" id="drawerMask" onclick="closeDrawer()"></div>
 <div class="drawer" id="drawer">
   <div class="drawerHead"><span>خدماتك</span><button type="button" onclick="closeDrawer()">×</button></div>
@@ -302,12 +339,6 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
 </div>
 <div class="modal" id="invModal"><div class="modalCard" id="invCard"></div></div>
 <div class="modal" id="chatModal"><div class="modalCard" id="chatCard"></div></div>
-<nav>
-  <button id="tabOrder" class="on">اطلب أوردر</button>
-  <button id="tabMine">أوردراتي</button>
-  <button id="tabDriver">الطلبات</button>
-  <button id="tabStaff">بنل أدمن</button>
-</nav>
 <main>
 <div class="banner" id="banBanner" style="display:none"></div>
 <div class="card" id="suspendedCard" style="display:none"></div>
@@ -411,17 +442,22 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
   </div>
 
   <div id="staffPanel" style="display:none">
-    <div class="subtabs">
-      <button id="subOrdersBtn" class="on">الطلبات</button>
-      <button id="subStaffBtn">المندوبين</button>
-      <button id="subEmpBtn">الموظفين</button>
-      <button id="subCustBtn">الحسابات</button>
-      <button id="subLogBtn">السجل</button>
-      <button id="subRepBtn">التقارير</button>
-      <button id="subSetBtn">الإعدادات</button>
+    <div class="panelHead">
+      <b id="subTitle">الرئيسية</b>
+      <button type="button" id="subBack" onclick="showSub('home')" style="display:none">⌂ الرئيسية</button>
     </div>
 
-    <div id="subOrders">
+    <div id="subHome">
+      <div class="homeGrid2" id="homeOrders"></div>
+      <div class="card" style="padding:16px 12px 14px;cursor:pointer" onclick="showSub('customers')">
+        <div class="accHead"><b>الحسابات</b><span>كل الحسابات ›</span></div>
+        <div class="accGrid" id="homeAcc"></div>
+      </div>
+      <div class="homeGrid3" id="homeShortcuts"></div>
+      <div class="hint" id="homeStamp" style="text-align:center;margin-top:2px"></div>
+    </div>
+
+    <div id="subOrders" style="display:none">
       <div class="card">
         <label>فلتر الحالة</label>
         <select id="statusFilter">
@@ -433,6 +469,8 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
           <option value="delivered">تم التسليم</option>
           <option value="held">معلّق</option>
           <option value="rejected">مرفوض</option><option value="cancelled">ملغي</option>
+          <option value="held_rejected">معلّقة ومرفوضة</option>
+          <option value="unassigned">لسه محدش استلمها</option>
         </select>
         <div class="hint" id="ordersCount"></div>
       </div>
@@ -1206,7 +1244,7 @@ function applyRoleNow(){
     $("staffPanel").style.display="block";
     applyOrderBan();
     showTab(pickTab("staff",["order","mine","staff"]));
-    showSub("orders");
+    showSub("home");
   }else if(isEmployee()){
     $("tabOrder").style.display="";
     $("tabMine").style.display="";
@@ -1248,13 +1286,13 @@ function showTab(which){
   $("viewDriver").style.display=which==="driver"?"block":"none";
   $("viewStaff").style.display=which==="staff"?"block":"none";
   if(which==="mine"){renderMine();startMinePoll();}else{stopMinePoll();}
-  if(which==="staff"){startStaffTrackPoll();}else{stopStaffTrackPoll();}
+  if(which==="staff"){startStaffTrackPoll();}else{stopStaffTrackPoll();stopHomePoll();}
   if(which==="driver")renderDriverOrders();
 }
 $("tabOrder").onclick=()=>{showTab("order");recheckRole();};
 $("tabMine").onclick=()=>{showTab("mine");recheckRole();};
 $("tabDriver").onclick=()=>{showTab("driver");recheckRole();};
-$("tabStaff").onclick=()=>{showTab("staff");if(isStaff())renderStaffOrders();recheckRole();};
+$("tabStaff").onclick=()=>{showTab("staff");if(isStaff())showSub(SUB||"home");recheckRole();};
 
 /* ---------- owner claim ---------- */
 $("claimBtn").onclick=async()=>{
@@ -2546,7 +2584,7 @@ async function renderStaffOrders(){
     await loadEmployees();
     STAFF_ROWS=all||[];
     try{await loadTrack(all||[]);}catch(e){}
-    const rows=(FILTER==="all"?all:all.filter(o=>o.status===FILTER));
+    const rows=all.filter(function(o){return orderMatches(o,FILTER);});
     $("ordersCount").textContent="الظاهر: "+rows.length+" من "+all.length;
     renderComplaints();
     box.innerHTML=rows.length?rows.map(staffCard).join(""):'<div class="card"><div class="hint">مفيش طلبات في الفلتر ده.</div></div>';
@@ -3414,28 +3452,108 @@ function deleteUserBtn(p){
   return `<button id="delu-${p.id}" onclick="askDeleteUser('${p.id}')">حذف الحساب</button>`;
 }
 
-/* ---------- subtabs ---------- */
+/* ---------- لوحة الأدمن: الرئيسية والتنقل ---------- */
+let SUB="home";
+let HOME_TIMER=null;
+const SUBMAP={home:"subHome",orders:"subOrders",staff:"subStaff",employees:"subEmp",customers:"subCust",log:"subLog",reports:"subRep",settings:"subSet"};
+const SUBNAME={home:"الرئيسية",orders:"الطلبات",staff:"المندوبين",employees:"الموظفين",customers:"الحسابات",log:"السجل",reports:"التقارير",settings:"الإعدادات"};
 function showSub(which){
-  const map={orders:"subOrders",staff:"subStaff",employees:"subEmp",customers:"subCust",log:"subLog",reports:"subRep",settings:"subSet"};
-  const btn={orders:"subOrdersBtn",staff:"subStaffBtn",employees:"subEmpBtn",customers:"subCustBtn",log:"subLogBtn",reports:"subRepBtn",settings:"subSetBtn"};
-  Object.keys(map).forEach(k=>{
-    $(map[k]).style.display=(k===which)?"block":"none";
-    $(btn[k]).classList.toggle("on",k===which);
+  if(!SUBMAP[which])which="home";
+  SUB=which;
+  Object.keys(SUBMAP).forEach(function(k){
+    const el=$(SUBMAP[k]);if(el)el.style.display=(k===which)?"block":"none";
   });
+  if($("subTitle"))$("subTitle").textContent=SUBNAME[which]||"";
+  if($("subBack"))$("subBack").style.display=(which==="home")?"none":"inline-flex";
+  if(which==="home"){renderHome();startHomePoll();}else{stopHomePoll();}
   if(which==="orders")renderStaffOrders();
   if(which==="staff")renderPeople();
+  if(which==="employees"){try{loadApps();}catch(e){}}
   if(which==="customers")renderCustomers();
   if(which==="log")renderLog();
   if(which==="reports"){if(!$("repFrom").value){$("repFrom").value=monthStartISO();$("repTo").value=todayISO();}loadReport();}
   if(which==="settings"){loadSettings();loadBans();}
 }
-$("subOrdersBtn").onclick=()=>showSub("orders");
-$("subStaffBtn").onclick=()=>showSub("staff");
-$("subEmpBtn").onclick=()=>{showSub("employees");try{loadApps();}catch(e){}};
-$("subCustBtn").onclick=()=>showSub("customers");
-$("subLogBtn").onclick=()=>showSub("log");
-$("subRepBtn").onclick=()=>showSub("reports");
-$("subSetBtn").onclick=()=>showSub("settings");
+function openSettingsCard(id){
+  showSub("settings");
+  setTimeout(function(){const el=$(id);if(el)el.scrollIntoView({behavior:"smooth",block:"center"});},300);
+}
+function startHomePoll(){
+  if(HOME_TIMER)return;
+  HOME_TIMER=setInterval(function(){
+    if(TAB==="staff"&&SUB==="home"&&document.visibilityState==="visible")renderHome(true);
+  },25000);
+}
+function stopHomePoll(){if(HOME_TIMER){clearInterval(HOME_TIMER);HOME_TIMER=null;}}
+function isUnassigned(o){
+  const open=["new","accepted"].indexOf(o.status)>-1;
+  return open&&!o.assigned_to&&!(o.driver&&String(o.driver).trim());
+}
+function orderMatches(o,f){
+  if(!f||f==="all")return true;
+  if(f==="held_rejected")return o.status==="held"||o.status==="rejected";
+  if(f==="unassigned")return isUnassigned(o);
+  return o.status===f;
+}
+function openOrdersFilter(f){
+  FILTER=f||"all";
+  const sel=$("statusFilter");if(sel)sel.value=FILTER;
+  showSub("orders");
+}
+async function renderHome(quiet){
+  if(!isStaff())return;
+  const box=$("homeOrders");if(!box)return;
+  if(!quiet)box.innerHTML='<div class="hcard" style="grid-column:1/-1;align-items:center;justify-content:center"><span class="hlab">جاري التحميل...</span></div>';
+  try{
+    const all=await srpc("staff_orders",{})||[];
+    STAFF_ROWS=all;
+    let delivered=0,delivering=0,unassigned=0,heldrej=0;
+    all.forEach(function(o){
+      if(o.status==="delivered")delivered++;
+      else if(o.status==="delivering")delivering++;
+      else if(o.status==="held"||o.status==="rejected")heldrej++;
+      if(isUnassigned(o))unassigned++;
+    });
+    box.innerHTML=
+      '<button type="button" class="hcard t-del" onclick="openOrdersFilter(\'delivered\')"><span class="hnum">'+delivered+'</span><span class="hlab"><i class="hdot"></i>اتسلمت</span></button>'+
+      '<button type="button" class="hcard t-way" onclick="openOrdersFilter(\'delivering\')"><span class="hnum">'+delivering+'</span><span class="hlab"><i class="hdot"></i>جاري التوصيل</span></button>'+
+      '<button type="button" class="hcard t-new" onclick="openOrdersFilter(\'unassigned\')"><span class="hnum">'+unassigned+'</span><span class="hlab"><i class="hdot"></i>لسه محدش استلمها</span></button>'+
+      '<button type="button" class="hcard t-bad" onclick="openOrdersFilter(\'held_rejected\')"><span class="hnum">'+heldrej+'</span><span class="hlab"><i class="hdot"></i>معلّقة ومرفوضة</span></button>';
+  }catch(e){
+    if(String(e).indexOf("noauth")>-1){saveSess(null);PROFILE=null;applyRole();return;}
+    box.innerHTML='<div class="hcard" style="grid-column:1/-1"><span class="hlab" style="color:#B3261E">مش قادر أجيب أرقام الطلبات، جرب تاني.</span></div>';
+  }
+  try{
+    const isO=(curRole()==="owner");
+    const res=await Promise.all([srpc("staff_list",{p_role:"customer"}),srpc("staff_list",{p_role:"employee"}),srpc("staff_list",{p_role:"admin"})]);
+    const cs=(res[0]||[]).filter(function(p){return isO||!isServiceProfile(p);});
+    const em=res[1]||[],ad=res[2]||[];
+    let owners=null;
+    try{const ol=await srpc("owners_list",{});if(Array.isArray(ol))owners=ol.length;}catch(e){owners=null;}
+    let cells='<div><div class="an">'+cs.length+'</div><div class="al">عملاء</div></div>'+
+      '<div><div class="an">'+em.length+'</div><div class="al">مندوبين</div></div>'+
+      '<div><div class="an">'+ad.length+'</div><div class="al">أدمن</div></div>';
+    if(owners===null){
+      cells='<div><div class="an">'+(cs.length+em.length+ad.length)+'</div><div class="al">الإجمالي</div></div>'+cells;
+    }else{
+      cells='<div><div class="an">'+(cs.length+em.length+ad.length+owners)+'</div><div class="al">الإجمالي</div></div>'+cells+
+        '<div><div class="an">'+owners+'</div><div class="al">ملاك</div></div>';
+    }
+    const accBox=$("homeAcc");
+    if(accBox){accBox.innerHTML=cells;accBox.style.gridTemplateColumns="repeat("+(owners===null?4:5)+",1fr)";}
+  }catch(e){}
+  const own=(curRole()==="owner");
+  const tiles=[["🧾","الطلبات","showSub('orders')"],["🛵","المندوبين","showSub('staff')"],["👔","الموظفين","showSub('employees')"],["👥","الحسابات","showSub('customers')"],["📊","التقارير","showSub('reports')"],["📜","السجل","showSub('log')"]];
+  if(own)tiles.push(["🎟️","الكوبونات","openSettingsCard('couponCard')"]);
+  tiles.push(["⚙️","الإعدادات","showSub('settings')"]);
+  if(own)tiles.push(["⛔","إيقاف الموقع","openSettingsCard('siteOpenCard')"]);
+  const sc=$("homeShortcuts");
+  if(sc)sc.innerHTML=tiles.map(function(t){
+    return '<button type="button" class="stile" onclick="'+t[2]+'"><span class="si">'+t[0]+'</span><span class="sl">'+t[1]+'</span></button>';
+  }).join("");
+  const stamp=$("homeStamp");
+  if(stamp)stamp.textContent="آخر تحديث "+new Date().toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})+" · بيتحدّث لوحده";
+}
 
 /* ---------- boot ---------- */
 function logVisit(){
