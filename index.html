@@ -3784,6 +3784,7 @@ function renderApps(){
       ${appHistHtml(a)}
       <div class="row"><button type="button" onclick="openApp('${esc(a.user_id)}')">افتح الطلب</button></div>
       ${(a.status==="rejected"&&curRole()==="owner")?`<div class="row" style="margin-top:6px"><button type="button" onclick="reopenApp('${esc(a.user_id)}')">افتح له محاولة تانية</button></div>`:""}
+      ${curRole()==="owner"?`<div class="row" style="margin-top:6px"><button type="button" onclick="deleteApp('${esc(a.user_id)}')" style="border-color:#f3c9c9;color:#a12020">حذف الطلب نهائي</button></div>`:""}
       <div id="appbox-${esc(a.user_id)}"></div>
     </div>`;
   }).join("");
@@ -3835,6 +3836,20 @@ async function reopenApp(uid){
     toast("فتحت له محاولة جديدة.");
     await loadApps();
   }catch(e){toast("مش قادر أفتح محاولة، جرب تاني.");}
+}
+async function deleteApp(uid){
+  const a=(APPS||[]).find(function(x){return x.user_id===uid;})||{};
+  const who=a.full_name||a.name||"المندوب";
+  if(!confirm("هيتحذف طلب التوظيف بتاع "+who+" نهائي، وكل محاولاته وسجل الرفض. صفحة الطلبات هتفضل مقفولة عليه ويرجع يقدم من الأول.\n\nمتأكد؟"))return;
+  try{
+    await srpc("staff_driver_delete",{p_user:uid});
+    try{await logSite("driver_app_deleted","حذف طلب توظيف",who);}catch(e){}
+    toast("اتحذف الطلب.");
+    await loadApps();
+  }catch(e){
+    const t=String(e);
+    toast(t.indexOf("unauthorized")>-1?"ده للمالك بس.":(t.indexOf("not_found")>-1?"الطلب مش موجود، اعرض الصفحة تاني.":"مش قادر أحذف الطلب."));
+  }
 }
 /* ---------- عهدة المندوبين (لوحة الإدارة) ---------- */
 async function fillCustodyDrivers(){
