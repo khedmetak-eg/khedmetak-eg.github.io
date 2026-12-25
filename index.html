@@ -564,7 +564,7 @@ button.primary:disabled{background:#DDE3E7;box-shadow:none;color:#F7F9FA;cursor:
 
     <div id="subCust" style="display:none">
       <div class="card">
-        <div class="hint">قايمة الحسابات. من هنا تقدر تعمل باسورد مؤقت لأي حساب نسي باسورده، وتدوّر برقم التليفون أو رقم الحساب (ID).</div>
+        <div class="hint">كل الحسابات اللي دخلت الموقع — ملاك وأدمن ومندوبين وعملاء، مرتبين بالدور. من هنا تقدر تعمل باسورد مؤقت لأي حساب نسي باسورده، وتدوّر برقم التليفون أو رقم الحساب (ID).</div>
         <label style="margin-top:8px">بحث</label>
         <input id="accSearch" placeholder="رقم التليفون أو رقم الحساب" oninput="filterAccounts()">
         <div class="hint" id="accCount"></div>
@@ -3030,38 +3030,67 @@ async function changePublicId(id,name){
     else toast("مش قادر أغيّر الرقم.");
   }
 }
+const ROLE_AR={owner:"مالك",admin:"أدمن",employee:"مندوب",customer:"عميل"};
+const ROLE_RANK={owner:0,admin:1,employee:2,customer:3};
+const ROLE_STYLE={owner:"background:#e6f6ee;color:#0f6b46",admin:"background:#e7f1fe;color:#1F4E8C",
+  employee:"background:#f2edff;color:#5B3FB0",customer:"background:#F5F8FA;color:#414B54"};
+function roleBadge(p){
+  const r=(p&&p.role)||"customer";
+  const lbl=r==="owner"?((p&&p.is_primary)?"مالك أول":"مالك ثاني"):(ROLE_AR[r]||r);
+  return '<span class="badge" style="'+(ROLE_STYLE[r]||"")+'">'+esc(lbl)+'</span>';
+}
+function accountCard(p){
+  const pid=pidOf(p.id)||p.public_id||"";
+  const acc=(p.name||"")+" "+(p.phone||"")+" "+pid;
+  const head='<h3>'+esc(p.name||"")+' '+roleBadge(p)+(p.is_service?' <span class="badge" style="background:#eef3f0;color:#3c4a42">حساب تشغيل</span>':"")+'</h3>';
+  const base='<p>'+esc(p.phone||"")+(p.active===false?" — موقوف":"")+(pid?" · رقم الحساب: "+esc(pid):"")+'</p>'+
+    '<p>انضم '+esc(fmtDate(p.created_at))+'</p>';
+  if(p.role==="owner"||p.is_service){
+    return '<div class="card person" data-acc="'+esc(acc)+'">'+head+base+
+      '<div class="hint" style="margin-top:6px">'+(p.role==="owner"?"إجراءات الملاك في كارت «الملاك» جوه المندوبين.":"حساب خدمي — مفيش عليه إجراءات.")+'</div></div>';
+  }
+  const isStaffRow=(p.role==="admin"||p.role==="employee");
+  return '<div class="card person" data-acc="'+esc(acc)+'">'+head+base+
+    verifyLine(p.id)+presenceLine(p.id)+
+    '<div class="row">'+
+      (p.role==="customer"?'<button onclick="quickRole(\''+p.id+'\',\'employee\')">تعيين مندوب</button><button onclick="quickRole(\''+p.id+'\',\'admin\')">تعيين أدمن</button>':"")+
+      (isStaffRow?'<button onclick="quickRole(\''+p.id+'\',\'customer\')">تخفيض لعميل</button>':"")+
+      '<button onclick="resetPw(\''+p.id+'\',\''+esc(p.phone||"")+'\',\''+esc(p.name||"")+'\')">باسورد مؤقت</button>'+
+      ((PROFILE&&PROFILE.role==="owner")?'<button type="button" onclick="changePublicId(\''+p.id+'\',\''+esc(p.name||"")+'\')">تغيير الـ ID</button>':"")+
+      (CAP.primary?'<button type="button" onclick="transferOwnership(\''+p.id+'\',\''+esc(p.name||"")+'\')">نقل الملكية</button>':"")+
+      deleteUserBtn(p)+
+    '</div>'+
+    '<div class="row" style="margin-top:8px"><button type="button" onclick="openCustomerStatement(\''+p.id+'\')">كشف الحساب</button></div>'+
+    '<div id="cst-'+p.id+'"></div>'+
+    banBlock(p)+
+    '<div class="tempbox" id="temp-'+p.id+'" style="display:none"></div>'+
+  '</div>';
+}
 async function renderCustomers(){
   const box=$("customersList");
+  if(!box)return;
   box.innerHTML='<div class="card"><div class="hint">جاري التحميل...</div></div>';
   try{
-    const all=await srpc("staff_list",{p_role:"customer"})||[];
-    const isOwnerRole=(curRole()==="owner");
-    const cs=all.filter(function(p){return isOwnerRole||!isServiceProfile(p);});
-    CUSTOMERS=cs;
+    const all=await srpc("staff_accounts",{})||[];
+    const list=(all||[]).slice().sort(function(a,b){
+      const ra=ROLE_RANK[a.role]==null?4:ROLE_RANK[a.role],rb=ROLE_RANK[b.role]==null?4:ROLE_RANK[b.role];
+      if(ra!==rb)return ra-rb;
+      return String(a.created_at||"")<String(b.created_at||"")?-1:1;
+    });
+    CUSTOMERS=list;
     await loadPidMap();
     await loadPresence();
     await loadVerifyCodes();
-    box.innerHTML=cs.length?cs.map(p=>`<div class="card person" data-acc="${esc((p.name||"")+" "+(p.phone||"")+" "+pidOf(p.id))}">
-      <h3>${esc(p.name||"")}</h3>
-      <p>${esc(p.phone||"")}${p.active===false?" — موقوف":""}${pidOf(p.id)?" · رقم الحساب: "+esc(pidOf(p.id)):""}</p>
-      ${verifyLine(p.id)}
-      <p>انضم ${esc(fmtDate(p.created_at))}</p>
-      ${presenceLine(p.id)}
-      <div class="row">
-        <button onclick="quickRole('${p.id}','employee')">تعيين مندوب</button>
-        <button onclick="quickRole('${p.id}','admin')">تعيين أدمن</button>
-        <button onclick="resetPw('${p.id}','${esc(p.phone||"")}','${esc(p.name||"")}')">باسورد مؤقت</button>
-        ${(PROFILE&&PROFILE.role==="owner")?`<button type="button" onclick="changePublicId('${p.id}','${esc(p.name||"")}')">تغيير الـ ID</button>`:""}
-        ${(CAP.primary)?`<button type="button" onclick="transferOwnership('${p.id}','${esc(p.name||"")}')">نقل الملكية</button>`:""}
-        ${deleteUserBtn(p)}
-      </div>
-      <div class="row" style="margin-top:8px"><button type="button" onclick="openCustomerStatement('${p.id}')">كشف الحساب</button></div>
-      <div id="cst-${p.id}"></div>
-      ${banBlock(p)}
-      <div class="tempbox" id="temp-${p.id}" style="display:none"></div>
-    </div>`).join(""):'<p class="hint">مفيش عملاء لسه.</p>';
+    const n={owner:0,admin:0,employee:0,customer:0};
+    list.forEach(function(p){if(n[p.role]!=null)n[p.role]++;});
+    const cnt=$("accCount");
+    if(cnt)cnt.textContent="الإجمالي "+list.length+" — ملاك "+n.owner+" · أدمن "+n.admin+" · مندوبين "+n.employee+" · عملاء "+n.customer;
+    box.innerHTML=list.length?list.map(accountCard).join(""):'<p class="hint">مفيش حسابات لسه.</p>';
     try{loadAllPenalties();}catch(e){}
-  }catch(e){box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب العملاء.</div>';}
+  }catch(e){
+    if(String(e).indexOf("unauthorized")>-1){box.innerHTML='<div class="msg err" style="display:block">الصفحة دي للمالك والأدمن.</div>';return;}
+    box.innerHTML='<div class="msg err" style="display:block">مش قادر أجيب الحسابات.</div>';
+  }
 }
 async function renderLog(quiet){
   const list=$("logList");if(!list)return;
@@ -3658,24 +3687,18 @@ async function renderHome(quiet){
   /* accounts (also gives us the drivers list) */
   let emps=[];
   try{
-    const isO=(curRole()==="owner");
-    const res=await Promise.all([srpc("staff_list",{p_role:"customer"}),srpc("staff_list",{p_role:"employee"}),srpc("staff_list",{p_role:"admin"})]);
-    const cs=(res[0]||[]).filter(function(p){return isO||!isServiceProfile(p);});
-    emps=res[1]||[];
-    const ad=res[2]||[];
-    let owners=null;
-    try{const ol=await srpc("owners_list",{});if(Array.isArray(ol))owners=ol.length;}catch(e){owners=null;}
-    let cells='<div><div class="an">'+cs.length+'</div><div class="al">عملاء</div></div>'+
+    const accs=await srpc("staff_accounts",{})||[];
+    const cs=accs.filter(function(p){return p.role==="customer";});
+    emps=accs.filter(function(p){return p.role==="employee";});
+    const ad=accs.filter(function(p){return p.role==="admin";});
+    const owners=accs.filter(function(p){return p.role==="owner";}).length;
+    const cells='<div><div class="an">'+accs.length+'</div><div class="al">الإجمالي</div></div>'+
+      '<div><div class="an">'+cs.length+'</div><div class="al">عملاء</div></div>'+
       '<div><div class="an">'+emps.length+'</div><div class="al">مندوبين</div></div>'+
-      '<div><div class="an">'+ad.length+'</div><div class="al">أدمن</div></div>';
-    if(owners===null){
-      cells='<div><div class="an">'+(cs.length+emps.length+ad.length)+'</div><div class="al">الإجمالي</div></div>'+cells;
-    }else{
-      cells='<div><div class="an">'+(cs.length+emps.length+ad.length+owners)+'</div><div class="al">الإجمالي</div></div>'+cells+
-        '<div><div class="an">'+owners+'</div><div class="al">ملاك</div></div>';
-    }
+      '<div><div class="an">'+ad.length+'</div><div class="al">أدمن</div></div>'+
+      '<div><div class="an">'+owners+'</div><div class="al">ملاك</div></div>';
     const accBox=$("homeAcc");
-    if(accBox){accBox.innerHTML=cells;accBox.style.gridTemplateColumns="repeat("+(owners===null?4:5)+",1fr)";}
+    if(accBox){accBox.innerHTML=cells;accBox.style.gridTemplateColumns="repeat(5,1fr)";}
   }catch(e){}
 
   /* كاش مع المندوبين */
