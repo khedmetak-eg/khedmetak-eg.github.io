@@ -2872,7 +2872,7 @@ async function renderPeople(){
     const adm=await srpc("staff_list",{p_role:"admin"})||[];
     const isOwner=(curRole()==="owner");
     const vis=function(list){return (list||[]).filter(function(p){return isOwner||!isServiceProfile(p);});};
-    const empV=vis(emp), admV=vis(adm);
+    const empV=vis(emp), admV=(adm||[]).filter(function(p){return !isServiceProfile(p);});
     EMPLOYEES=emp;
     $("employeesList").innerHTML=empV.length?empV.map(p=>personCard(p,"employee")).join(""):'<p class="hint">مفيش مندوبين لسه. المندوب بيسجل حساب عادي الأول وبعدين ترقّيه من هنا.</p>';
     $("adminsList").innerHTML=admV.length?admV.map(p=>personCard(p,"admin")).join(""):'<p class="hint">مفيش أدمن.</p>';
