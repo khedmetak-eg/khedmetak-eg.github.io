@@ -599,7 +599,7 @@ const $=id=>document.getElementById(id);
 async function rpc(fn,body){const r=await fetch(SB+"/rest/v1/rpc/"+fn,{method:"POST",headers:H,body:JSON.stringify(body||{})});if(!r.ok)throw new Error(await r.text());const t=await r.text();return t?JSON.parse(t):null;}
 async function get(table,q){const r=await fetch(SB+"/rest/v1/"+table+"?"+q,{headers:H});return r.json();}
 async function loadAreas(){
-  try{AREAS=await get("areas","select=id,name,fee,commission&active=eq.true&order=id");}catch(e){}
+  try{AREAS=await get("areas","select=id,name,fee,commission&active=eq.true&order=id");}catch(e){try{AREAS=await get("areas","select=id,name,fee&active=eq.true&order=id");}catch(e2){}}
   if($("areaList"))$("areaList").innerHTML=AREAS.map(a=>`<span class="area-chip">${a.name} — <b>${a.fee} ج.م</b></span>`).join(" ");
   if($("area"))$("area").innerHTML='<option value="">اختار المنطقة</option>'+AREAS.map(a=>`<option value="${a.id}">${a.name}</option>`).join("");
   if($("areasAdmin"))$("areasAdmin").innerHTML=AREAS.map(a=>`<div style="border-top:1px solid #eef1ef;padding:8px 0">
