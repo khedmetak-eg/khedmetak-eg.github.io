@@ -3556,10 +3556,15 @@ let ORDQ="";
 let CUSTC={at:0,data:null};
 function homeNewOrder(){
   showTab("order");
-  const target=$("orderCard")&&$("orderCard").style.display!=="none"?$("orderCard"):$("authCard");
   setTimeout(function(){
-    try{if(target)target.scrollIntoView({behavior:"smooth",block:"start"});}catch(e){}
-    if($("details")){try{$("details").focus();}catch(e){}}
+    const target=$("orderCard")&&$("orderCard").style.display!=="none"?$("orderCard"):$("authCard");
+    if(!target)return;
+    try{
+      const y=target.getBoundingClientRect().top+window.scrollY-72;
+      window.scrollTo({top:y<0?0:y,behavior:"smooth"});
+    }catch(e){}
+    const f=(!$("name")||!$("name").value)?$("name"):$("details");
+    if(f){try{f.focus({preventScroll:true});}catch(e){try{f.focus();}catch(e2){}}}
   },250);
 }
 function homeSearchGo(){
@@ -3616,7 +3621,7 @@ async function custodyForDrivers(emps){
       try{calc=await srpc("custody_calc",{p_driver:d.id,p_day:day});}catch(e){calc=null;}
       const co=Number(row.cash_out||0),ci=Number(row.cash_in||0),back=Number(row.handed_back||0);
       const comm=Number((calc&&calc.commission)||0);
-      out.push({id:d.id,name:d.name||d.phone||"",amount:(ci-co-comm)-back,src:"عهدة اليوم "+day,ledger:true});
+      out.push({id:d.id,name:d.name||d.phone||"",amount:(ci-co-comm)-back,src:"عهدة النهاردة",ledger:true});
     }else{
       out.push({id:d.id,name:d.name||d.phone||"",amount:null,src:"",ledger:false});
     }
