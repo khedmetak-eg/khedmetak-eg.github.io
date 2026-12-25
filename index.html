@@ -3698,7 +3698,7 @@ function driverGateHtml(app){
     return `<div class="card" style="border-color:#f3c9c9;background:#fdf3f3">
       <div style="font-weight:700;margin-bottom:6px;color:#a12020">طلبك اترفض <span class="badge" style="background:#fff4e5;color:#a05a00">${esc(appTriesAr(app))}</span></div>
       <div style="font-size:14px">السبب: ${esc(app.reason||"مش محدد")}</div>
-      <div class="hint">صحّح البيانات وابعت تاني — فاضل لك ${esc(Math.max(0,3-appTries(app)))} محاولة.</div>
+      <div class="hint">صحّح البيانات وابعت تاني — فاضل لك ${esc((Math.max(0,3-appTries(app))).toLocaleString("ar-EG"))} محاولة.</div>
       ${appHistHtml(app)}
     </div>`+driverFormHtml(app);
   }
