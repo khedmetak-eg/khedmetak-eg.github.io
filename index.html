@@ -3809,7 +3809,7 @@ function renderApps(){
   box.innerHTML=APPS.map(function(a){
     const chip=a.status==="approved"?'background:#e8f5ec;color:#0f6b46':(a.status==="rejected"?'background:#fdeaea;color:#a12020':'background:#fff4e5;color:#a05a00');
     return `<div class="card person">
-      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(a.role==="employee"?"مندوب حالي":"عميل")}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(appTriesAr(a))}</span></h3>
+      <h3>${esc(a.full_name||a.name||"")} <span class="badge" style="${chip}">${esc(appStatusAr(a.status))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(a.role==="employee"?"مندوب حالي":(a.role==="admin"?"مشرف حالي":(a.role==="owner"?"مالك":"عميل")))}</span> <span class="badge" style="background:#eef1ef;color:#4b5563">${esc(appTriesAr(a))}</span></h3>
       <p>${esc(a.phone||"")} · ${esc(a.nid||"")}</p>
       <p class="hint">اتبعت ${esc(tsAr(a.at))}${a.reason?(" · سبب الرفض: "+esc(a.reason)):""}</p>
       <p class="hint">${esc(a.transport||"—")} · ${esc(a.education||"—")}${a.granted?(" · اتوظّف: "+esc(a.granted==="employee"?"مندوب":"مشرف")):""}</p>
