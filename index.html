@@ -884,7 +884,7 @@ function renderDrawer(){
       '<div class="drow" onclick="DRAWER=\'pass\';renderDrawer()"><span>تغيير كلمة المرور</span><b>›</b></div>'+
       (CAP.pid&&MYPID?'<div class="drow" style="cursor:default"><span>رقم الحساب</span><b>'+esc(MYPID)+'</b></div>':"")+
     '</div>'+
-    ((PROFILE&&(curRole()==="customer"||curRole()==="employee"))?'<div class="dsecTitle">الشغل</div>'+
+    (PROFILE?'<div class="dsecTitle">الشغل</div>'+
       '<div class="dsec"><div class="drow" onclick="closeDrawer();openJobForm()"><span>تقديم على الوظيفة</span><b>›</b></div></div>':"")+
     '<div class="dsecTitle">المساعدة</div>'+
     '<div class="dsec">'+
