@@ -689,7 +689,11 @@ async function loadAreas(){
   if($("areaList"))$("areaList").innerHTML=AREAS.map(a=>`<span class="area-chip">${a.name} — <b>${a.fee} ج.م</b></span>`).join(" ");
   if($("area"))$("area").innerHTML='<option value="">اختار المنطقة</option>'+AREAS.map(a=>`<option value="${a.id}">${a.name}</option>`).join("");
   if($("areasAdmin"))$("areasAdmin").innerHTML=AREAS.map(a=>`<div style="border-top:1px solid #eef1ef;padding:8px 0">
-    <div class="row" style="justify-content:space-between"><span>${esc(a.name)} — توصيل ${esc(a.fee)} ج.م</span><button onclick="delArea(${a.id})">حذف</button></div>
+    <div class="row" style="justify-content:space-between"><span>${esc(a.name)} — توصيل ${esc(a.fee)} ج.م</span><span class="row" style="gap:6px"><button type="button" onclick="editArea(${a.id})">تعديل</button><button type="button" onclick="delArea(${a.id})">حذف</button></span></div>
+    <div id="ae-${a.id}" style="display:none;margin-top:8px">
+      <div class="inline"><input id="an-${a.id}" value="${esc(a.name)}" placeholder="اسم المنطقة"><input id="af-${a.id}" inputmode="decimal" value="${esc(a.fee)}" placeholder="سعر التوصيل" style="max-width:110px"></div>
+      <div class="row" style="margin-top:6px"><button class="primary" type="button" onclick="saveArea(${a.id})">حفظ</button><button type="button" onclick="editArea(${a.id},true)">إلغاء</button></div>
+    </div>
     <div class="inline" style="margin-top:6px"><input id="ac-${a.id}" inputmode="decimal" value="${esc(a.commission==null?0:a.commission)}" placeholder="عمولة المندوب" style="max-width:130px"><button type="button" onclick="saveAreaComm(${a.id})">حفظ العمولة</button><span class="hint">عمولة المندوب للطلب</span></div>
   </div>`).join("");
 }
@@ -3392,13 +3396,37 @@ $("setPinBtn").onclick=async()=>{
     await loadSettings();
   }catch(e){m.className="msg err";m.textContent="كلمة السر غلط.";}
 };
+function editArea(id,cancel){
+  const b=$("ae-"+id);if(!b)return;
+  b.style.display=(cancel||b.style.display!=="none")?"none":"block";
+}
+async function saveArea(id){
+  const n=(($("an-"+id)||{}).value||"").trim();
+  const f=Number((($("af-"+id)||{}).value||"").trim());
+  if(!n){toast("اكتب اسم المنطقة.");return;}
+  if(!f||f<=0){toast("اكتب سعر توصيل أكبر من صفر.");return;}
+  try{
+    await srpc("area_update",{p_id:id,p_name:n,p_fee:f});
+    toast("اتحفظت المنطقة.");
+    await loadAreas();
+  }catch(e){
+    const s=String(e);
+    if(s.indexOf("area_name_taken")>-1)toast("فيه منطقة تانية بنفس الاسم — غيّر الاسم.");
+    else if(s.indexOf("area_name_required")>-1)toast("اكتب اسم المنطقة.");
+    else toast("مش قادر أحفظ المنطقة، جرب تاني.");
+  }
+}
 async function delArea(id){
   try{
-    if(isOwnerNow()){
-      try{await srpc("owner_del_area_any",{p_id:id});}
-      catch(e1){if(getPin())await rpc("owner_del_area",{p_pin:getPin(),p_id:id});else throw e1;}
-    }else await rpc("owner_del_area",{p_pin:getPin(),p_id:id});
-  }catch(e){toast("مش قادر أحذف المنطقة.");}
+    await srpc("area_delete",{p_id:id});
+    toast("المنطقة اتمسحت من الداتابيز.");
+  }catch(e){
+    const s=String(e);
+    const m=s.match(/area_in_use:(\d+)/);
+    if(m)toast("المنطقة دي عليها "+m[1]+" أوردر — مش هينفع تتمسح. انقل الأوردرات الأول أو غيّر اسمها وسعرها.");
+    else if(s.indexOf("area_not_found")>-1)toast("المنطقة مش موجودة أصلاً.");
+    else toast("مش قادر أحذف المنطقة، جرب تاني.");
+  }
   await loadAreas();
 }
 $("addAreaBtn").onclick=async()=>{const n=$("newArea").value.trim(),f=Number($("newFee").value);if(!n||!f)return;
