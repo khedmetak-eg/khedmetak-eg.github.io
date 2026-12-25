@@ -3783,7 +3783,7 @@ function renderApps(){
       <p class="hint">اتبعت ${esc(tsAr(a.at))}${a.reason?(" · سبب الرفض: "+esc(a.reason)):""}</p>
       ${appHistHtml(a)}
       <div class="row"><button type="button" onclick="openApp('${esc(a.user_id)}')">افتح الطلب</button></div>
-      ${a.status==="rejected"?`<div class="row" style="margin-top:6px"><button type="button" onclick="reopenApp('${esc(a.user_id)}')">افتح له محاولة تانية</button></div>`:""}
+      ${(a.status==="rejected"&&curRole()==="owner")?`<div class="row" style="margin-top:6px"><button type="button" onclick="reopenApp('${esc(a.user_id)}')">افتح له محاولة تانية</button></div>`:""}
       <div id="appbox-${esc(a.user_id)}"></div>
     </div>`;
   }).join("");
